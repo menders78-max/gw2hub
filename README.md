@@ -56,3 +56,7 @@ Ein offizieller Vorabrelease wird ausschließlich über ein ausdrücklich freige
 ## Phase 3 – Dashboard (0.3.0-rc.1)
 
 Responsive Navigation, lokales Suchfeld für Bereiche und Charaktere, Account Control Center mit abgeleiteten Kennzahlen. `assets/dashboard.js` enthält die reinen Berechnungen. Fehlende Daten werden nicht als null Fortschritt dargestellt; ein neuer optionaler Synchronisierungsstatus ergänzt das bestehende Datenformat v1. Die Anzeige basiert auf dem letzten Abruf und ist nicht live. Persönliche Ziele, erweiterter Charaktermanager und vollständige Browser-/Mobilabnahme folgen.
+
+## Collection Center (experimentell)
+
+Eigenständiges Modul unter `collection/` mit getrennten lokalen Kontoprofilen anhand API-Konto-ID. API-Key ausschließlich während des Abrufs im Arbeitsspeicher, keine Schlüssel in Exporten. Öffentliche Kataloge werden pro Seitenaufruf in Blöcken von 150 IDs geladen und im Arbeitsspeicher gehalten. Teilfehler erhalten bestehende Konto-Snapshots; unvollständige Kataloge werden gekennzeichnet. Die Anzeige vergleicht Skin-/Farb-IDs, keine Gegenstands-IDs. Separate Vorschau und Sicherungsdatei. Set-Zuordnungen und private Tabellenmigration folgen; keine persönlichen Daten in Git. Dokumentation: https://wiki.guildwars2.com/wiki/API:2/account/skins und https://wiki.guildwars2.com/wiki/API:2/account/dyes.
