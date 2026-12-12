@@ -1,5 +1,5 @@
 import {createApi} from '../assets/api.js';
-import {empty,loadState,saveState,normalizeState,syncAccount,loadCatalog,rowsFor,statsFor} from './engine.js';
+import {empty,loadState,saveState,normalizeState,syncAccount,cachedCatalog,rowsFor,statsFor} from './engine.js';
 import {WT,SL} from '../assets/localization.js';
 import {normalizeImport,storeKey} from './sets.js';
 import {MODES,LABELS,collapseSkins,skinModeIndex,visibleSkin,getHidden} from './qol.js';
@@ -72,7 +72,7 @@ $('remove').onclick=()=>{const a=account();if(!a||busy||!confirm('Sammlungsprofi
 $('catalog').onclick=async()=>{
   if(loading)return;const k=kind();loading=true;buttons();$('catalog-status').textContent='Lade öffentliche API-IDs …';
   try{
-    const result=await loadCatalog(createApi({getKey:()=>''}),k,(n,t)=>{$('catalog-status').textContent='Katalog '+(k==='skins'?'Skins':'Farben')+': '+n+' / '+t+' IDs abgefragt …'});
+    const result=await cachedCatalog(createApi({getKey:()=>''}),k,(n,t)=>{$('catalog-status').textContent='Katalog '+(k==='skins'?'Skins':'Farben')+': '+n+' / '+t+' IDs abgefragt …'},sessionStorage,{force:!!catalogs[k]});
     if(!catalogs[k]||result.missing===0||catalogs[k].missing>0)catalogs[k]=result;
     $('catalog-status').textContent=result.missing?result.missing+' von '+result.total+' IDs ohne verwertbare Details. Anzeige kann unvollständig sein.':'Katalog geladen: '+result.items.length+' Einträge.';
   }catch{$('catalog-status').textContent='Katalog konnte nicht geladen werden. Bisherige Daten bleiben erhalten.'}

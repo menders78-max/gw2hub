@@ -1,6 +1,6 @@
 // Public data only. Achievement Skin bits are authoritative membership in that achievement,
 // not a guarantee of the full cosmetic set. Name patterns are suggestions only.
-import {loadCatalog} from './engine.js';
+import {cachedCatalog} from './engine.js';
 import {normalizeImport} from './sets.js';
 export const WEAPONS={Axe:'Axt',Dagger:'Dolch',Mace:'Streitkolben',Pistol:'Pistole',Scepter:'Zepter',Sword:'Schwert',Focus:'Fokus',Shield:'Schild',Torch:'Fackel',Warhorn:'Kriegshorn',Greatsword:'Großschwert',Hammer:'Hammer',LongBow:'Langbogen',Rifle:'Gewehr',ShortBow:'Kurzbogen',Staff:'Stab',Harpoon:'Speer',Speargun:'Harpunenschleuder',Trident:'Dreizack'};
 export const ARMOR={Helm:'Kopf',Shoulders:'Schultern',Coat:'Brust',Gloves:'Handschuhe',Leggings:'Beine',Boots:'Schuhe'};
@@ -36,7 +36,7 @@ export function achievementGroups(skins,achievements){
   for(const type of ['Weapon','Armor']){
    const members=ids.map(id=>map.get(id)).filter(s=>s?.type===type);
    if(members.length<2)continue;
-   out.push(group('ach'+a.id+(type==='Weapon'?'w':'a'),a.name,type==='Weapon'?'Waffen – API-Sammlungen':'Rüstungen – API-Sammlungen','Erfolg #'+a.id+' · direkt referenzierte Skin-IDs; andere Erfolgsschritte und nicht geladene Skins nicht enthalten.',members));
+   out.push(group('ach'+a.id+(type==='Weapon'?'w':'a'),a.name,type==='Weapon'?'Waffen – API-Sammlungen':'Rüstungen – API-Sammlungen','Erfolg #'+a.id+(a.collectionCategory?' · '+a.collectionCategory:'')+' · direkt referenzierte Skin-IDs; andere Erfolgsschritte und nicht geladene Skins nicht enthalten.',members));
   }
  }
  return out;
@@ -56,10 +56,11 @@ export async function fetchAchievements(request){
  if(!cats.length)throw Error('Sammlungskategorie nicht gefunden');
  const c=await batches(request,'/v2/achievements/categories',cats);
  const a=await batches(request,'/v2/achievements',[...new Set(c.items.flatMap(x=>Array.isArray(x.achievements)?x.achievements.filter(num):[]))]);
- return {items:a.items,errors:g.errors+c.errors+a.errors};
+ const categories=new Map();for(const cat of c.items)for(const aid of cat.achievements||[]){if(typeof cat.name==='string')categories.set(aid,cat.name)}
+ return {items:a.items.map(x=>({...x,collectionCategory:categories.get(x.id)||''})),errors:g.errors+c.errors+a.errors};
 }
-export async function loadPublicBook(request,progress=()=>{}){
- const skinPromise=loadCatalog(request,'skins',(n,t)=>progress('Skinkatalog: '+n+'/'+t));
+export async function loadPublicBook(request,progress=()=>{},storage=null,force=false){
+ const skinPromise=cachedCatalog(request,'skins',(n,t)=>progress('Skinkatalog: '+n+'/'+t),storage,{force});
  const achPromise=fetchAchievements(request).catch(()=>({items:[],errors:1}));
  const [skins,ach]=await Promise.all([skinPromise,achPromise]);
  if(!skins.items.length)throw Error('Kein Skinkatalog verfügbar');

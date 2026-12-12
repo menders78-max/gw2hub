@@ -64,3 +64,7 @@ Sammlungen sind über den Hub erreichbar. API-ID-basierte Garderobe, lokale Set-
 ## Öffentlicher Set-Katalog (Collection Alpha 4)
 
 Die Matrix startet ohne Datei und ohne API-Key. Sie lädt den öffentlichen Skin-Katalog und Sammlungserfolge, deren Skin-Bits direkte Mitgliedschaft in einem Erfolg belegen. Andere Erfolgsschritte fehlen bewusst. Namensbasierte Vorschläge werden in separaten Kategorien angezeigt und sind keine verifizierten Sets. Sitzungscache ohne Kontodaten; private Bücher bleiben unverändert und optional. Herkunft unbekannt bleibt sichtbar. Referenzen: https://wiki.guildwars2.com/wiki/API:2/achievements und https://wiki.guildwars2.com/wiki/API:2/skins. Live-Browserabnahme steht aus.
+
+## Collection Alpha 5 – Beschaffungsplaner
+
+Je Set in der Matrix: fehlende Skin-IDs (Gaststatus unbekannt), deutsche Wiki-Suche, explizite Gegenstands-IDs aus API-Erfolgen oder optional manuell, validierte Zuordnung über default_skin bzw. details.skins und öffentliche Handelspostenpreise. Keine vollständige Rückwärtssuche, keine Kostenannahme für nicht handelbare Gegenstände. Gemeinsamer öffentlicher Sitzungscache für vollständige Kataloge; keine Schlüssel und Kontodaten im Cache. API-Dokumentation: https://wiki.guildwars2.com/wiki/API:2/items und https://wiki.guildwars2.com/wiki/API:2/commerce/prices.
