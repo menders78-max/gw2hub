@@ -60,3 +60,7 @@ Responsive Navigation, lokales Suchfeld für Bereiche und Charaktere, Account Co
 ## Collection Center und Erkundung
 
 Sammlungen sind über den Hub erreichbar. API-ID-basierte Garderobe, lokale Set-Matrix mit separat erhaltenen Originalmarkierungen, gruppierte gleich benannte Skins mit übereinstimmendem Typ und Icon (keine ID-Verschmelzung), unabhängig schaltbare Herkunftsfilter für zugeordnete Sets und Skins. Unbekannte Herkunft bleibt sichtbar. Kartenliste: 70 Vorlagennamen, additive Übernahme mit optionalem WvW; 67 Tiergefährten mit manueller Checkliste pro Waldläufer. Keine persönlichen Fortschritte oder Originaldateien in Git. Fundorte und Set-Mitgliedschaft nicht vollständig aktuell verifiziert. Produktion und Preview verwenden getrennte lokale Speicher; Sammlungsprofile und Bücher können separat als JSON übertragen werden.
+
+## Öffentlicher Set-Katalog (Collection Alpha 4)
+
+Die Matrix startet ohne Datei und ohne API-Key. Sie lädt den öffentlichen Skin-Katalog und Sammlungserfolge, deren Skin-Bits direkte Mitgliedschaft in einem Erfolg belegen. Andere Erfolgsschritte fehlen bewusst. Namensbasierte Vorschläge werden in separaten Kategorien angezeigt und sind keine verifizierten Sets. Sitzungscache ohne Kontodaten; private Bücher bleiben unverändert und optional. Herkunft unbekannt bleibt sichtbar. Referenzen: https://wiki.guildwars2.com/wiki/API:2/achievements und https://wiki.guildwars2.com/wiki/API:2/skins. Live-Browserabnahme steht aus.

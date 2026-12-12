@@ -1,5 +1,10 @@
 # Changelog
 
+## Collection Center 0.1.0-alpha.4
+
+- Öffentliche Set-Matrix ohne Datei oder Konto, direkter API-Skin-Abgleich bei ausgewähltem Konto.
+- API-Erfolgssammlungen getrennt von ausdrücklich unbestätigten Namensvorschlägen; privater Import bleibt optional.
+
 ## 0.3.0-rc.2 – Collection Integration
 
 - Integriertes Collection Center Alpha 3, Set-Matrix, Quellenfilter und Anzeigegruppierung.
