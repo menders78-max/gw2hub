@@ -4,6 +4,7 @@ import {normalizeImport,entryStatus,storeKey} from './sets.js';
 import {MODES,LABELS,matrixColumns,matrixRows,getHidden,modesForGroup} from './qol.js';
 import {loadPublicBook,readPublicCache,savePublicCache} from './public-catalog.js';
 import {missingSkins,parseItemIds,procurement,coin} from './procurement.js';
+import {emptyPlan,normalizePlan,planKey,groupKey,progress,rankGroups,addShopping,shoppingSummary,goldBudget} from './planning.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const env=document.documentElement.dataset.environment==='preview'?'preview':'production',modeKey='nightcrow.collection.modes.'+env;
@@ -17,10 +18,12 @@ const isPrivate=()=>$('book-mode').value==='private';
 const book=()=>isPrivate()?privateBook:publicData?.book;
 $('mode-filters').innerHTML=MODES.map(m=>'<label><input type="checkbox" data-mode="'+m+'" '+(hidden.includes(m)?'':'checked')+'> '+LABELS[m]+'</label>').join('');
 $('mode-filters').onchange=e=>{const m=e.target.dataset.mode;if(!MODES.includes(m))return;hidden=hidden.filter(x=>x!==m);if(!e.target.checked)hidden.push(m);try{localStorage.setItem(modeKey,JSON.stringify(hidden))}catch{}page=0;hideDetail();render()};
-let procGroup=null,procEpoch=0;
-const hideDetail=()=>{$('detail').hidden=true;$('detail').replaceChildren();$('procurement').hidden=true;procGroup=null;procEpoch++};
+let procGroup=null,procEpoch=0,plan=emptyPlan(),planBroken=false,procRows=[],procAt=0;
+const hideDetail=()=>{$('detail').hidden=true;$('detail').replaceChildren();$('procurement').hidden=true;procGroup=null;procRows=[];procEpoch++};
 function loadAccount(){
- active=$('account').value;privateBook=null;page=0;hideDetail();
+ active=$('account').value;privateBook=null;page=0;hideDetail();plan=emptyPlan();planBroken=false;
+ if(active)try{const raw=localStorage.getItem(planKey(env,active));if(raw)plan=normalizePlan(JSON.parse(raw))}catch{planBroken=true}
+ $('plan-budget').value=plan.budget===null?'':String(plan.budget/10000);renderShopping();
  try{const raw=active&&localStorage.getItem(storeKey(env,active));if(raw)privateBook=normalizeImport(JSON.parse(raw))}catch{}
  updateSources();
 }
@@ -31,11 +34,11 @@ function updateSources(){
  page=0;render();
 }
 function render(){
- const groups=matrixColumns((book()?.groups||[]).filter(g=>g.source===$('source').value),$('search').value,hidden),pages=Math.max(1,Math.ceil(groups.length/8));page=Math.max(0,Math.min(page,pages-1));visible=groups.slice(page*8,page*8+8);rows=matrixRows(visible);
+ const groups=rankGroups(matrixColumns((book()?.groups||[]).filter(g=>g.source===$('source').value),$('search').value,hidden),acc(),plan,{sort:$('plan-sort').value,only:$('plan-filter').value,priv:isPrivate()}),pages=Math.max(1,Math.ceil(groups.length/8));page=Math.max(0,Math.min(page,pages-1));visible=groups.slice(page*8,page*8+8);rows=matrixRows(visible);
  $('page').textContent=groups.length+' Gruppen · '+(page+1)+'/'+pages;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;$('refresh-public').disabled=loading||isPrivate();
  if(isPrivate())status(privateBook?'Persönliches Sammlungsbuch. Unbekannte Herkunft bleibt sichtbar.':'Für dieses Konto ist kein privater Import vorhanden. Öffentlicher Katalog ist ohne Import verfügbar.');
  else if(!loading)status((publicData?publicData.verified+' API-Sammlungen · '+publicData.suggested+' Namensvorschläge · '+publicData.missing+' Skin-IDs ohne Details · '+publicData.errors+' Fehler bei Erfolgsabrufen. ':'')+(publicError||(!publicData?'Öffentlicher Katalog noch nicht geladen.':'Herkunft unbekannt bleibt sichtbar. Kein vollständiger Set-Katalog.')));
- $('matrix').innerHTML=!visible.length?'<p>'+(loading&&!isPrivate()?'Öffentlicher Katalog wird geladen …':'Keine passenden Gruppen.')+'</p>':'<table class="matrix"><thead><tr><th>Typ / Eintrag</th>'+visible.map(g=>{const n=g.entries.filter(e=>entryStatus(e,acc())==='owned').length,known=!!acc()?.skins&&g.kind==='skins';return '<th>'+E(g.name)+'<br><small>'+E(modesForGroup(g).map(m=>LABELS[m]).join(', ')||'Herkunft offen')+'</small><br><small>'+(known?n:'–')+'/'+g.entries.length+' Einträge</small><br><button data-proc="'+E(g.id)+'">Beschaffung</button></th>'}).join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+E(r.name)+'</td>'+r.cells.map((cell,j)=>'<td class="matrix-cell">'+(cell.length?cell.map((e,k)=>{const s=entryStatus(e,acc());return '<button class="'+(s==='unmapped'?'unknown':s)+(e.manual==='done'?' manual-done':e.manual==='missing'?' manual-open':'')+'" data-row="'+i+'" data-col="'+j+'" data-entry="'+k+'" title="'+E(e.mapping?.name||e.mark||e.name)+'">'+({owned:'✓',missing:'–',unknown:'?',unmapped:'○'}[s])+'</button>'}).join(' '):'·')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ $('matrix').innerHTML=!visible.length?'<p>'+(loading&&!isPrivate()?'Öffentlicher Katalog wird geladen …':'Keine passenden Gruppen.')+'</p>':'<table class="matrix"><thead><tr><th>Typ / Eintrag</th>'+visible.map(g=>{const s=progress(g,acc()),fav=plan.favorites.includes(groupKey(g,isPrivate()));return '<th>'+E(g.name)+'<br><small>'+E(modesForGroup(g).map(m=>LABELS[m]).join(', ')||'Herkunft offen')+'</small><br><small>'+(s.unknown===s.total?'–':s.owned)+'/'+s.total+' Einträge · '+s.missing+' fehlen'+(s.unknown?' · '+s.unknown+' offen/unbekannt':'')+'</small><br><button data-fav="'+E(g.id)+'" '+(!active||planBroken?'disabled':'')+' aria-pressed="'+fav+'" aria-label="Favorit">'+(fav?'★':'☆')+'</button> <button data-proc="'+E(g.id)+'">Beschaffung</button></th>'}).join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+E(r.name)+'</td>'+r.cells.map((cell,j)=>'<td class="matrix-cell">'+(cell.length?cell.map((e,k)=>{const s=entryStatus(e,acc());return '<button class="'+(s==='unmapped'?'unknown':s)+(e.manual==='done'?' manual-done':e.manual==='missing'?' manual-open':'')+'" data-row="'+i+'" data-col="'+j+'" data-entry="'+k+'" title="'+E(e.mapping?.name||e.mark||e.name)+'">'+({owned:'✓',missing:'–',unknown:'?',unmapped:'○'}[s])+'</button>'}).join(' '):'·')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 async function refresh(){
  if(loading)return;loading=true;publicError='';hideDetail();render();status('Öffentliche GW2-Daten werden geladen …');
@@ -46,6 +49,7 @@ async function refresh(){
 $('account').onchange=loadAccount;$('book-mode').onchange=()=>{hideDetail();updateSources();if(!isPrivate()&&!publicData&&!loading)refresh()};$('refresh-public').onclick=refresh;
 $('source').onchange=()=>{page=0;hideDetail();render()};$('search').oninput=()=>{page=0;hideDetail();render()};$('prev').onclick=()=>{page--;hideDetail();render()};$('next').onclick=()=>{page++;hideDetail();render()};
 $('matrix').onclick=ev=>{
+ const fb=ev.target.closest('button[data-fav]');if(fb){const g=visible.find(x=>x.id===fb.dataset.fav);if(g){const k=groupKey(g,isPrivate()),next=normalizePlan(plan);next.favorites=next.favorites.includes(k)?next.favorites.filter(x=>x!==k):[...next.favorites,k];persistPlan(next);render()}return}
  const pb=ev.target.closest('button[data-proc]');if(pb){const g=visible.find(x=>x.id===pb.dataset.proc);if(g)openProc(g);return}
  const b=ev.target.closest('button[data-entry]');if(!b)return;const g=visible[+b.dataset.col],e=rows[+b.dataset.row]?.cells[+b.dataset.col]?.[+b.dataset.entry];if(!g||!e)return;
  const detail=$('detail');detail.hidden=false;detail.innerHTML='<h2>'+E(g.name)+' · '+E(e.name)+'</h2><p>'+E(e.notes||g.notes)+'</p><p>Skin: '+E(e.mapping?.name||'nicht zugeordnet')+(e.mapping?' (#'+e.mapping.id+')':'')+'</p><p>API-Status: '+E({owned:'Freigeschaltet',missing:'Fehlt laut letztem Abruf',unknown:'Unbekannt',unmapped:'Nicht zugeordnet'}[entryStatus(e,acc())])+'</p>';
@@ -55,24 +59,42 @@ $('matrix').onclick=ev=>{
  }
  detail.scrollIntoView({block:'nearest'});
 };
-loadAccount();if(!publicData)refresh();
+
 
 const wikiLink=name=>'https://wiki-de.guildwars2.com/index.php?search='+encodeURIComponent(name);
 function openProc(g){
- procGroup=g;procEpoch++;$('procurement').hidden=false;$('proc-ids').value='';$('proc-load').disabled=false;
+ procGroup=g;procEpoch++;procAt=0;$('proc-add').disabled=!active||planBroken||!acc()?.skins;$('procurement').hidden=false;$('proc-ids').value='';$('proc-load').disabled=false;
  const skins=missingSkins(g,acc());
  $('proc-title').textContent=g.name+' · '+skins.length+(acc()?.skins?' fehlende, zugeordnete Skins':' zugeordnete Skins (Freischaltungsstatus unbekannt)');
  $('proc-status').textContent=skins.length?'Wiki-Quellen sind sofort verfügbar. Gegenstands-IDs aus Sammlungserfolgen werden beim Prüfen automatisch herangezogen, weitere können ergänzt werden.':'Keine fehlenden zugeordneten Skins gefunden. Unzugeordnete Einträge sind nicht enthalten.';
  renderProc(skins.map(s=>({...s,options:[]})));
  $('procurement').scrollIntoView({block:'nearest'});
 }
-function renderProc(rows){
- $('proc-results').innerHTML=rows.length?'<div class="matrix-wrap"><table class="matrix"><thead><tr><th>Skin</th><th>Verknüpfte Gegenstände / Handelsposten</th><th>Beschaffungsquelle</th></tr></thead><tbody>'+rows.map(s=>'<tr><td>'+E(s.name)+'<br><small>#'+s.id+' · '+(s.status==='missing'?'Fehlt':'Unbekannt')+'</small></td><td>'+ (s.options.length?s.options.map(c=>'<div><a target="_blank" rel="noopener noreferrer" href="'+E(wikiLink(c.name))+'">'+E(c.name)+'</a> (#'+c.id+')<br><small>Sofortkauf: '+E(coin(c.sell))+' · Kaufangebot: '+E(coin(c.buy))+(c.skins.length>1?' · schaltet mehrere gesuchte Skins frei':'')+'</small></div>').join('<hr>'):'Noch kein verknüpfter Gegenstand mit Preisprüfung')+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+E(wikiLink(s.name))+'">Im GW2-Wiki suchen</a></td></tr>').join('')+'</tbody></table></div>':'<p>Keine passenden Skins.</p>';
+function renderProc(rows){procRows=rows;
+ $('proc-results').innerHTML=rows.length?'<div class="matrix-wrap"><table class="matrix"><thead><tr><th>Skin</th><th>Verknüpfte Gegenstände / Handelsposten</th><th>Beschaffungsquelle</th></tr></thead><tbody>'+rows.map(s=>'<tr><td>'+E(s.name)+'<br><small>#'+s.id+' · '+(s.status==='missing'?'Fehlt':'Unbekannt')+'</small></td><td>'+ (s.options.length?s.options.map(c=>'<div><a target="_blank" rel="noopener noreferrer" href="'+E(wikiLink(c.name))+'">'+E(c.name)+'</a> (#'+c.id+')<br><small>Sofortkauf: '+E(coin(c.sell))+' · Kaufangebot: '+E(coin(c.buy))+(c.skins.length>1?' · mehrere Skin-Verknüpfungen, Freischaltumfang prüfen':'')+'</small>'+(s.status==='missing'&&c.sell!==null&&active&&!planBroken?'<br><button data-quote-skin="'+s.id+'" data-quote-item="'+c.id+'">Mit Preis vormerken</button>':'')+'</div>').join('<hr>'):'Noch kein verknüpfter Gegenstand mit Preisprüfung')+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+E(wikiLink(s.name))+'">Im GW2-Wiki suchen</a></td></tr>').join('')+'</tbody></table></div>':'<p>Keine passenden Skins.</p>';
 }
 $('proc-load').onclick=async()=>{
  if(!procGroup)return;let ids;try{ids=parseItemIds($('proc-ids').value)}catch(e){$('proc-status').textContent=e.message;return}
  const epoch=++procEpoch,g=procGroup,account=acc();$('proc-load').disabled=true;$('proc-status').textContent='Gegenstände und Handelspostenangebote werden geprüft …';
- try{const r=await procurement(createApi({getKey:()=>''}),g,account,ids);if(epoch!==procEpoch)return;renderProc(r.rows);$('proc-status').textContent=r.checked+' Gegenstands-IDs geprüft · '+r.rows.filter(x=>x.options.some(c=>c.sell!==null)).length+' Skins mit einem bekannten Sofortkaufangebot · '+r.itemErrors+' Gegenstandsdetails fehlen · '+r.priceUnknown+' Preisantworten fehlen'+(r.achievementError?' · Erfolg nicht abrufbar':'')+(r.capped?' · Abruf auf 400 IDs begrenzt':'')+' · '+new Date(r.at).toLocaleString('de-DE')+'. Keine vollständige Preissuche.'}
+ try{const r=await procurement(createApi({getKey:()=>''}),g,account,ids);if(epoch!==procEpoch)return;procAt=r.at;renderProc(r.rows);$('proc-status').textContent=r.checked+' Gegenstands-IDs geprüft · '+r.rows.filter(x=>x.options.some(c=>c.sell!==null)).length+' Skins mit einem bekannten Sofortkaufangebot · '+r.itemErrors+' Gegenstandsdetails fehlen · '+r.priceUnknown+' Preisantworten fehlen'+(r.achievementError?' · Erfolg nicht abrufbar':'')+(r.capped?' · Abruf auf 400 IDs begrenzt':'')+' · '+new Date(r.at).toLocaleString('de-DE')+'. Keine vollständige Preissuche.'}
  catch{if(epoch===procEpoch)$('proc-status').textContent='Abruf fehlgeschlagen. Wiki-Quellen bleiben verfügbar.'}
  finally{if(epoch===procEpoch)$('proc-load').disabled=false}
 };
+
+function persistPlan(next,replace=false){
+ if(!active||planBroken&&!replace)return false;
+ try{const valid=normalizePlan(next);localStorage.setItem(planKey(env,active),JSON.stringify(valid));plan=valid;planBroken=false;renderShopping();return true}catch{$('plan-status').textContent='Speichern fehlgeschlagen. Bisheriger Plan bleibt erhalten.';return false}
+}
+function renderShopping(){
+ const s=shoppingSummary(plan,acc());for(const id of ['budget-save','plan-budget','plan-export'])$(id).disabled=!active||planBroken;$('plan-import').disabled=!active;
+ $('plan-status').textContent=!active?'Bitte synchronisiertes Konto wählen.':planBroken?'Plan konnte nicht gelesen werden; nur Wiederherstellung möglich.':s.open+' offen · '+s.unpriced+' ohne Preis · '+s.unknown+' Status unbekannt · Preis-Zwischensumme: '+coin(s.sum)+(s.budget===null?'':' · Budget '+coin(s.budget)+(s.over?' überschritten':' (nur bekannte Preise)'))+(s.stale?' · '+s.stale+' Preise älter als 1 Stunde':'')+(s.duplicateItems?' · gleicher Gegenstand mehrfach gewählt, Freischaltumfang prüfen':'');
+ $('shopping').innerHTML=s.rows.length?'<div class="matrix-wrap"><table class="matrix"><thead><tr><th>Skin</th><th>Status</th><th>Preis-Momentaufnahme</th><th></th></tr></thead><tbody>'+s.rows.map(x=>'<tr><td>'+E(x.name)+' (#'+x.id+')</td><td>'+({owned:'Freigeschaltet',missing:'Fehlt',unknown:'Unbekannt'}[x.status])+'</td><td>'+(x.quote?E(x.quote.name)+' · '+E(coin(x.quote.price))+'<br><small>'+E(new Date(x.quote.at).toLocaleString('de-DE'))+'</small>':'–')+'</td><td><button data-remove-skin="'+x.id+'" '+(planBroken?'disabled':'')+'>Entfernen</button></td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Noch keine Skins vorgemerkt.</p>';
+}
+$('plan-filter').onchange=$('plan-sort').onchange=()=>{page=0;hideDetail();render()};
+$('budget-save').onclick=()=>{try{const next=normalizePlan(plan);next.budget=goldBudget($('plan-budget').value);persistPlan(next)}catch(e){$('plan-status').textContent=e.message}};
+$('shopping').onclick=e=>{const b=e.target.closest('button[data-remove-skin]');if(!b)return;persistPlan({...plan,shopping:plan.shopping.filter(x=>x.id!==Number(b.dataset.removeSkin))})};
+$('proc-add').onclick=()=>{if(procGroup&&active)persistPlan(addShopping(plan,missingSkins(procGroup,acc())))};
+$('proc-results').onclick=e=>{const b=e.target.closest('button[data-quote-skin]');if(!b||!procGroup||!active||!procAt)return;const s=procRows.find(x=>x.id===Number(b.dataset.quoteSkin)),c=s?.options.find(x=>x.id===Number(b.dataset.quoteItem));if(!s||s.status!=='missing'||!c||c.sell===null)return;const next=addShopping(plan,[s]),row=next.shopping.find(x=>x.id===s.id);if(!row)return;row.quote={item:c.id,name:c.name,price:c.sell,at:procAt};persistPlan(next)};
+$('plan-export').onclick=()=>{if(!active||planBroken)return;const data={format:'nightcrow.collection.plan.v1',account:active,plan:normalizePlan(plan)},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='nightcrow-sammlungsplan.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('plan-import').onchange=async e=>{const file=e.target.files[0],target=active;e.target.value='';if(!file||!target)return;try{if(file.size>8*1024*1024)throw Error('Datei zu groß');const x=JSON.parse(await file.text());if(x.format!=='nightcrow.collection.plan.v1'||x.account!==target||active!==target)throw Error('Plan gehört zu einem anderen Konto');const next=normalizePlan(x.plan);if(confirm('Plan des ausgewählten Kontos ersetzen?')&&active===target&&persistPlan(next,true)){$('plan-budget').value=plan.budget===null?'':String(plan.budget/10000);render()}}catch(e){$('plan-status').textContent='Import fehlgeschlagen: '+e.message}};
+loadAccount();if(!publicData)refresh();
