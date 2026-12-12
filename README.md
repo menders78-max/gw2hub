@@ -76,3 +76,7 @@ Fortschrittsfilter und Sortierung über die aktuell geladene Kategorie (keine Ga
 ## Collection Alpha 7 – Gegenstandssuche und Handwerk
 
 Optionale, schrittweise Suche in öffentlichen Gegenstands-IDs (1.000 je Klick, pro gewähltem Set im Arbeitsspeicher); explizite Verknüpfungen, keine vollständige Abdeckung. Rezeptausgabe-Suche, maximal 20 Rezepte je Gegenstand, direkte Zutaten und aktuelle geschätzte Zukaufkosten. Materiallager optional über separat eingegebenen Key mit account und inventories; Identität vor Abruf geprüft, nur im Arbeitsspeicher, keine Bank/Inventare, keine rekursive Herstellung oder Prüfung der Rezeptfreischaltung. Nicht handelbare oder nicht bewertbare Zutaten führen zu unbekannten Gesamtkosten. Keine Kaufautomation.
+
+## Collection Alpha 8 – Collection Advisor
+
+Übergreifende Empfehlungen über das aktive öffentliche oder private Sammlungsbuch, unter Berücksichtigung der gewählten Herkunftsfilter. Standardmäßig keine unbestätigten Namensvorschläge. Fast vollständige bekannte Skin-Sammlungen, Favoriten, Duo-Vergleich über zwei lokal synchronisierte Profile, direkte Beschaffung und Vormerkliste. Budgetfilter nur bei vollständig vorhandenen, höchstens eine Stunde alten gespeicherten Preisangaben ohne doppelte Gegenstands-ID oder unzugeordnete Mitglieder; keine Preis- oder Freischaltgarantie, keine vollständige Set-Abdeckung. Keine zusätzlichen privaten API-Abfragen. Keine automatische gemeinsame Inventar- oder Materialnutzung; alternative Währungen, rekursive Herstellung und Berufs-/Rezeptprüfung folgen.
