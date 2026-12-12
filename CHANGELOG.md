@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-rc.2 – Collection Integration
+
+- Integriertes Collection Center Alpha 3, Set-Matrix, Quellenfilter und Anzeigegruppierung.
+- Karten aus Erkundungsvorlage additiv ergänzen, Tiergefährten manuell pro Waldläufer pflegen.
+- Bestehende Daten und Charaktermanager-Preview getrennt; keine Stable-Freigabe.
+
 ## 0.3.0-rc.1 – Entwicklungsstand
 
 - NightCrow-Navigation, responsives Layout und neue Kontoübersicht.

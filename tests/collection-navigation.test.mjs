@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('Both environments link to their corresponding collection pages and all modules parse',()=>{assert.match(read('index.html'),/href="\.\/collection\/"/);assert.match(read('preview/index.html'),/href="\.\.\/collection-preview\/"/);for(const root of ['collection','collection-preview']){assert.match(read(root+'/index.html'),/href="\.\/matrix\.html"/);assert.match(read(root+'/index.html'),root==='collection'?/data-environment="production"/:/data-environment="preview"/);for(const file of ['app.js','engine.js','sets.js','sets-app.js','matrix-app.js','qol.js']){const p=new URL('../'+root+'/'+file,import.meta.url);assert.ok(existsSync(p));const r=spawnSync(process.execPath,['--check',p.pathname],{encoding:'utf8'});assert.equal(r.status,0,r.stderr)}}for(const path of ['assets/app.js','preview/assets/app.js','assets/rotation-catalog.js','preview/assets/rotation-catalog.js']){const r=spawnSync(process.execPath,['--check',new URL('../'+path,import.meta.url).pathname],{encoding:'utf8'});assert.equal(r.status,0,r.stderr)}});
