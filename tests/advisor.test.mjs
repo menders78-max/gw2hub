@@ -17,7 +17,7 @@ test('Advisor UI controls and module syntax exist in both environments',()=>{
  for(const root of ['collection','collection-preview']){
   const html=readFileSync(new URL('../'+root+'/matrix.html',import.meta.url),'utf8');
   for(const name of ['advisor','advisor-mode','advisor-partner','advisor-suggestions','advisor-results','advisor-status'])assert.ok(html.includes('id="'+name+'"'),name);
-  assert.match(html,/0\.1\.0-alpha\.9/);
+  assert.match(html,/0\.1\.0-alpha\.10/);
   const app=readFileSync(new URL('../'+root+'/matrix-app.js',import.meta.url),'utf8');
   assert.match(app,/from '\.\/advisor\.js'/);
   for(const file of ['advisor.js','matrix-app.js']){

@@ -84,3 +84,7 @@ Optionale, schrittweise Suche in öffentlichen Gegenstands-IDs (1.000 je Klick, 
 ## Collection Alpha 9 – Economy Center
 
 Optionaler kontogeprüfter Abruf von Geldbörse, Materiallager, Bank, gemeinsamen Inventarplätzen, Charaktertaschen, Handwerksberufen und Rezeptfreischaltungen. Maximal 40 Charaktere, drei parallele Charakterarbeiter. Private Daten nur im Arbeitsspeicher; Teilfehler gekennzeichnet, keine fehlenden Quellen als null Bestand gewertet. Charaktergebundene Items aus übertragbarem Vorrat ausgeschlossen; Bestandsumlagerung kann nötig sein. Goldbudget nur nach ausdrücklicher Übernahme. Rezeptflags und Berufsstufen sind Hinweise, keine Herstellbarkeitsgarantie; Währungszutaten separat, nicht in Gold umgerechnet. Keine rekursive Zwischenproduktherstellung oder automatische Käufe. Referenzen: GW2 API /v2/account/wallet, /v2/account/recipes, /v2/characters/:id/crafting und /inventory.
+
+## Collection Alpha 10 – Advanced Crafting
+
+Begrenzte rekursive Rezeptsuche (45 Gegenstände, fünf Rezepte je Ausgabe, Tiefe fünf), zwei deterministische Beschaffungsszenarien, Startrezept wählbar, Mengen 1–100. Bestände und erzeugte Überschüsse werden innerhalb eines Szenarios gemeinsam verbraucht. Rezeptzyklen, fehlende Preise, Sonderzutaten und Währungen werden gekennzeichnet. Keine globale Optimierung, keine garantierte Herstellbarkeit, keine Händler-/Zeitgating-Vollständigkeit. Keine automatischen Käufe. Produktionsfreigabe erst nach praktischer Abnahme.
