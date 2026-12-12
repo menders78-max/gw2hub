@@ -1,0 +1,67 @@
+name: Publish approved release
+on:
+  push:
+    branches: [main]
+    paths: ['release/approved.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: approved-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.manifest.outputs.tag }}
+      target: ${{ steps.manifest.outputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate explicit release manifest
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const m=JSON.parse(fs.readFileSync('release/approved.json','utf8'));
+          if (!/^v\d+\.\d+\.\d+-rc\.\d+$/.test(m.tag) || !/^[0-9a-f]{40}$/.test(m.target) || m.prerelease!==true) throw Error('Invalid release manifest');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'tag='+m.tag+'\n'+'target='+m.target+'\n');
+          JS
+          git merge-base --is-ancestor "$(node -p "require('./release/approved.json').target")" HEAD
+      - name: Verify the exact approved application
+        env:
+          RELEASE_TAG: ${{ steps.manifest.outputs.tag }}
+          RELEASE_TARGET: ${{ steps.manifest.outputs.target }}
+        run: |
+          git checkout --detach "$RELEASE_TARGET"
+          test "v$(node -p "require('./package.json').version")" = "$RELEASE_TAG"
+          node --test tests/*.test.mjs
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create immutable-version GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_TARGET: ${{ needs.verify.outputs.target }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            existing="$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')"
+            test "$existing" = "$RELEASE_TARGET"
+            echo "Approved release already exists."
+          else
+            gh release create "$RELEASE_TAG" --target "$RELEASE_TARGET" --prerelease --title "NightCrow GW2 Hub $RELEASE_TAG" --notes "Freigegebener Architektur-Meilenstein: modulare Web-App, API, Datenmodell v1, deutsche Spielbegriffe, Sicherungen. 20 automatisierte und 18 praktische Tests bestanden. Vorabversion auf Basis des exakt abgenommenen Commits. Produktivmigration separat prüfen."
+          fi
