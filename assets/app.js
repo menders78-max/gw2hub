@@ -3,13 +3,14 @@ import {PR,WT,SL,GR,CD,RC,GN,RG,mountName,masteryRows} from './localization.js';
 import {createStorage,pm,B} from './model.js';
 import {createApi} from './api.js';
 import {APP_VERSION} from './version.js';
+import {NAV_GROUPS,accountMetrics,searchHub,syncSummary} from './dashboard.js';
 
 /* Daten: ein JSON-Objekt (S) in localStorage. Neue Tabs: Eintrag in T + Funktion in V ergänzen. */
 const $=s=>document.querySelector(s);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 
-const T=[['ov','Übersicht'],['rot','Rotation'],['chr','Charakter'],['map','Karten'],['bld','Builds'],['tpl','Vorlagen'],['wv','Magierverlies'],['hw','Handwerk'],['fs','Freischaltungen'],['set','Protokoll & Sync']];
+const T=NAV_GROUPS.flatMap(([,items])=>items);
 const storage=createStorage(localStorage,sessionStorage,{preview:document.documentElement.dataset.environment==='preview'});
 let S=storage.load();
 const g=createApi({getKey:()=>S.key});
@@ -32,9 +33,22 @@ const gb=iso=>{if(!iso)return '';const c=new Date(iso),n=new Date(),t0=new Date(
 const av=c=>{const o=S.chars[c],u=o.pic||o.av;return u?`<img class=av src="${E(u)}" alt="">`:''};
 function pic(f){const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const c=document.createElement('canvas'),z=Math.min(i.width,i.height);c.width=c.height=128;c.getContext('2d').drawImage(i,(i.width-z)/2,(i.height-z)/4,z,z,0,0,128,128);S.chars[sel].pic=c.toDataURL('image/jpeg',.85);URL.revokeObjectURL(u);lg(sel+': eigenes Profilbild gesetzt');r()};i.src=u}
 const emp='<div class=card>Noch keine Charaktere. Trage unter „Protokoll & Sync“ deinen API-Key ein und synchronisiere – oder lege einen Charakter manuell an.</div>';
+function accountCenter(){
+const m=accountMetrics(S),status=syncSummary(S);
+const cards=[['Reittiere',m.mounts,'Freigeschaltete API-Reittiere','fs'],['Beherrschungsstufen',m.masteries,'Von der API gemeldete Stufen','fs'],['Magierverlies – täglich',m.daily,m.dailyStale?'Letzter Abruf fehlgeschlagen – ältere Daten':'Stand des letzten Abrufs','wv'],['Freie Taschenplätze',m.bags,m.bagCharacters+' Charaktere mit bekannten Taschen','chr'],['Weltbosse',m.worldboss,'Stand des letzten Abrufs','ov']];
+return '<section class="hero"><div><div class="eyebrow">Account Control Center</div><h2>'+E(S.acc.name||'Willkommen in Tyria')+'</h2><p>'+m.characters+' gespeicherte Charaktere · '+m.maxLevel+' auf Stufe 80 · '+m.builds+' gespeicherte Builds</p><p>'+E(status.text)+(status.at?' · '+E(new Date(status.at).toLocaleString('de-DE')):'')+'</p></div><button class="primary" data-resync>'+ (S.key?'Konto aktualisieren':'API-Key einrichten')+'</button></section><div class="dash-grid">'+cards.map(([label,value,hint,target])=>'<section class="card"><small>'+E(label)+'</small><div class="metric">'+(value?E(value.done)+' / '+E(value.total):'–')+'</div>'+(value&&value.total>0?'<div class="progress-track" aria-hidden="true"><span style="width:'+Math.max(0,Math.min(100,100*value.done/value.total))+'%"></span></div>':'')+'<small>'+E(hint)+'</small>'+(target!=='ov'?'<button data-tab="'+target+'">Details öffnen</button>':'')+'</section>').join('')+'</div>';
+}
+function updateStatus(){
+const s=syncSummary(S),el=$('#gs');el.dataset.state=syncing?'busy':s.state;el.textContent=syncing?'Synchronisiere …':s.text+(s.at?' · '+new Date(s.at).toLocaleString('de-DE'):'')+(S.key?' · API-Key für diese Sitzung vorhanden':' · Kein API-Key in dieser Sitzung');
+}
+function renderSearch(){
+const input=$('#hub-search'),box=$('#search-results'),q=input.value.trim(),items=searchHub(q,S);box.hidden=!q;input.setAttribute('aria-expanded',String(!!q));
+box.innerHTML=items.map(x=>'<button data-search-tab="'+x.tab+'"'+(x.character?' data-search-char="'+E(x.character)+'"':'')+'>'+E(x.label)+' <small>· '+E(x.type)+'</small></button>').join('')||(q?'<p>Keine Treffer.</p>':'');
+}
+
 const V={
 ov(){const a=S.acc,n=names().sort((x,y)=>S.sort=='lm'?(S.chars[x].lm||'').localeCompare(S.chars[y].lm||''):0),avg=n.length?Math.round(n.reduce((s,c)=>s+wcp(c),0)/n.length):0;
-return `<div class=grid>`+[['Gold',a.gold!=null?gold(a.gold):'–'],['Astraler Ruhm',a.aa??'–'],['Erfolgspunkte (berechnet)',a.ap??'–'],['Ø Gesamt-Weltabschluss',avg+' %']].map(([k,v])=>`<div class=card><small>${k}</small><b class=big>${v}</b></div>`).join('')+`</div><p class=mu>Stand: ${a.t?new Date(a.t).toLocaleString('de-DE'):'noch nicht synchronisiert'} · ${n.length} Charaktere · Weltabschluss = dein eingetragener Wert, sonst erledigte Karten der Liste · <button data-resync>Jetzt aktualisieren</button> <select data-sort><option value=api>Reihenfolge: API</option><option value=lm ${S.sort=='lm'?'selected':''}>Zuletzt gespielt (älteste zuerst)</option></select></p>${ex()}`+(n.length?`<div class=grid>`+n.map(c=>{const o=S.chars[c],r=rot(c)[0],b=bd(o.build);return `<div class=card>${av(c)}<b>${E(c)}</b><br><small>${PR[o.prof]||E(o.prof)} · Stufe ${o.lvl||'?'}</small><br><small>${gb(o.cr)}</small>${bar(wcp(c))}<small>${wcp(c)} % Weltabschluss · ${open(c).length} Karten offen</small><br>Nächste Karte: <b>${r?E(r.n):'–'}</b><br><small>Build: ${b?E(b.name):'–'}</small><br><small>${chk(c)}</small><br><small>Taschen: ${o.fr!=null?`${o.fr}/${o.sl} frei${o.fr<=5?' ⚠':''}`:'–'} · zuletzt gespielt ${o.lm?new Date(o.lm).toLocaleDateString('de-DE'):'–'}</small><br><button data-go="${E(c)}">Rotation öffnen</button></div>`}).join('')+`</div>`:emp)},
+return accountCenter()+`<h2 class="section-title">Kontowerte</h2><div class=grid>`+[['Gold',a.gold!=null?gold(a.gold):'–'],['Astraler Ruhm',a.aa??'–'],['Erfolgspunkte (berechnet)',a.ap??'–'],['Ø Gesamt-Weltabschluss',avg+' %']].map(([k,v])=>`<div class=card><small>${k}</small><b class=big>${v}</b></div>`).join('')+`</div><p class=mu>Letzter Abruf: ${a.t?new Date(a.t).toLocaleString('de-DE'):'noch nicht synchronisiert'} · ${n.length} Charaktere · Weltabschluss = dein eingetragener Wert, sonst erledigte Karten der Liste · <button data-resync>Jetzt aktualisieren</button> <select data-sort><option value=api>Reihenfolge: API</option><option value=lm ${S.sort=='lm'?'selected':''}>Zuletzt gespielt (älteste zuerst)</option></select></p>${ex()}<h2 class="section-title">Deine Charaktere</h2>`+(n.length?`<div class=grid>`+n.map(c=>{const o=S.chars[c],r=rot(c)[0],b=bd(o.build);return `<div class=card>${av(c)}<b>${E(c)}</b><br><small>${PR[o.prof]||E(o.prof)} · Stufe ${o.lvl||'?'}</small><br><small>${gb(o.cr)}</small>${bar(wcp(c))}<small>${wcp(c)} % Weltabschluss · ${open(c).length} Karten offen</small><br>Nächste Karte: <b>${r?E(r.n):'–'}</b><br><small>Build: ${b?E(b.name):'–'}</small><br><small>${chk(c)}</small><br><small>Taschen: ${o.fr!=null?`${o.fr}/${o.sl} frei${o.fr<=5?' ⚠':''}`:'–'} · zuletzt gespielt ${o.lm?new Date(o.lm).toLocaleDateString('de-DE'):'–'}</small><br><button data-go="${E(c)}">Rotation öffnen</button> <button data-profile="${E(c)}">Profil öffnen</button></div>`}).join('')+`</div>`:emp)},
 rot(){const n=names();if(!n.length)return emp;if(!n.includes(sel))sel=n[0];const o=S.chars[sel],r=rot(sel),p=wcp(sel),b=bd(o.build);
 return `<select data-sel>${n.map(c=>`<option ${c==sel?'selected':''}>${E(c)}</option>`).join('')}</select> <label style="display:inline"><input type=checkbox data-all ${S.rotAll?'checked':''}> alle offenen Karten statt nur zugeteilte</label>
 <div class=card style="margin-top:12px">${av(sel)}<b>${E(sel)}</b> · <b>${p} % Weltabschluss</b>${bar(p)}<small>${S.maps.length-open(sel).length} von ${S.maps.length} Karten erledigt – erledigte werden nie eingeplant.</small><label>Weltabschluss laut Spiel (%) – leer = aus Kartenliste berechnen<input type=number min=0 max=100 data-c="${E(sel)}" data-f=wc value="${o.wc??''}" style="width:90px"></label></div>
@@ -107,11 +121,11 @@ return `<p><b>${op.length}</b> Beherrschungspfade offen · <b>${op.reduce((z,m)=
 function cf(){const n=names().filter(c=>S.chars[c].cf);if(!n.length)return '';const ds=[...new Set([...Object.keys(CD),...n.flatMap(c=>S.chars[c].cf.map(y=>y.discipline))])];return `<div class=card><h3>Handwerk</h3><div class=wrap><table><tr><th>Charakter${ds.map(d=>`<th class=v>${CD[d]||E(d)}`).join('')}</tr>`+n.map(c=>`<tr><td>${E(c)}`+ds.map(d=>{const x=S.chars[c].cf.find(y=>y.discipline==d);return `<td style="text-align:center">${x?`<span style="${x.active?'':'opacity:.5'}">${x.rating}</span>`:'–'}`}).join('')).join('')+`</table></div><small>Gedimmt = Disziplin nicht aktiv.</small></div>`}
 function take(){const d=D[sel],eq=d.eq||[],bt=d.bt||[],et=d.et??Math.max(0,eq.findIndex(x=>x.is_active)),bi=d.bi??Math.max(0,bt.findIndex(x=>x.is_active)),b=(bt[bi]||{}).build||{},k=b.skills||{},o=S.chars[sel],ss=(b.specializations||[]).filter(Boolean),ws=[...new Set(((eq[et]||{}).equipment||[]).filter(z=>/^Weapon[AB]\d/.test(z.slot)).map(z=>WT[((L.items[z.id]||{}).details||{}).type]).filter(Boolean))],id='b'+Date.now();
 S.builds.push({id,name:b.name||(PR[o.prof]||'')+' – '+sel,prof:[PR[o.prof],ss[2]?rn('specializations',ss[2].id):''].filter(Boolean).join(' · '),weapons:ws.join(' / '),gear:'',keys:`Heilung: ${rn('skills',k.heal)} · Hilfe: ${(k.utilities||[]).map(i=>rn('skills',i)).join(', ')} · Elite: ${rn('skills',k.elite)}`,notes:ss.map(x=>rn('specializations',x.id)+': '+(x.traits||[]).map(t=>rn('traits',t)).join(' · ')).join('\n')});o.build=id;lg(`Build aus ${sel} übernommen: ${S.builds[S.builds.length-1].name}`);r()}
-function r(){$('#nv').innerHTML=T.map(([k,l])=>`<button data-tab=${k} class="${k==tab?'on':''}">${l}</button>`).join('');$('#v').innerHTML=V[tab]()}
+function r(){$('#nv').innerHTML=NAV_GROUPS.map(([group,items])=>'<div class="nav-group"><div class="nav-group-label">'+E(group)+'</div>'+items.map(([k,l])=>'<button data-tab="'+k+'" class="'+(k===tab?'on':'')+'"'+(k===tab?' aria-current="page"':'')+'>'+E(l)+'</button>').join('')+'</div>').join('');$('#v').innerHTML=V[tab]();updateStatus();if($('#hub-search').value)renderSearch()}
 function tg(c,id,v){const o=S.chars[c],m=S.maps.find(x=>x.id==id);o.done=o.done.filter(x=>x!=id);if(v)o.done.push(id);lg(`${c}: ${m.n} ${v?'abgeschlossen':'wieder geöffnet'} (jetzt ${pct(c)} %)`);r()}
 function auto(){const n=names(),k={};n.forEach(c=>k[c]=0);let z=0;[...S.maps].sort((a,b)=>b.p-a.p).forEach(m=>{const o=n.filter(c=>!S.chars[c].done.includes(m.id)).sort((a,b)=>k[a]-k[b]||wcp(b)-wcp(a));m.a=o[0]||'';if(o[0]){k[o[0]]++;z++}});lg(`Karten automatisch verteilt (${z} offene)`);r()}
 
-async function sync(){if(syncing)return;syncing=true;try{await syncImpl()}finally{syncing=false}}
+async function sync(){if(syncing)return;syncing=true;updateStatus();try{await syncImpl()}catch(e){S.syncInfo={at:Date.now(),errors:1};try{save()}catch{}alert('Synchronisierung konnte nicht abgeschlossen werden.')}finally{syncing=false;r()}}
 async function syncImpl(){const msg=m=>[$('#st'),$('#gs')].forEach(x=>x&&(x.textContent=m)),er=[],old={...S.acc},t=f=>f().catch(e=>er.push(e.message));msg('Synchronisiere …');let dap=0,dok=0,aok=0;
 await Promise.all([
 t(async()=>{const cs=await g('/v2/characters?ids=all');cs.forEach(c=>{let o=S.chars[c.name];if(!o){o=S.chars[c.name]={done:[],mounts:'',unl:'',build:''};lg('Charakter neu: '+c.name)}o.prof=c.profession;o.lvl=c.level;o.cr=c.created;o.dt=c.deaths;o.lm=c.last_modified;o.ti=c.title;o.gu=c.guild});
@@ -133,14 +147,16 @@ t(async()=>{const[a,d]=await Promise.all([g('/v2/account/masteries'),g('/v2/mast
 t(async()=>{const[wb,wa,mc,ma]=await Promise.all([g('/v2/account/worldbosses'),g('/v2/worldbosses',0),g('/v2/account/mapchests'),g('/v2/mapchests',0)]);S.day={wb,wn:wa.length,mc,mn:ma.length}}),
 t(async()=>{S.wv=S.wv||{};S.wvt=S.wvt||{};S.wve={};await Promise.all(['daily','weekly','special'].map(async k=>{try{S.wv[k]=await g('/v2/account/wizardsvault/'+k);S.wvt[k]=Date.now();delete S.wve[k]}catch(x){S.wve[k]=x.message}}))})]);
 await t(async()=>{const pr=await g('/v2/professions?ids=all',0),ids=[...new Set(names().map(n=>S.chars[n].es).filter(Boolean))],sp=ids.length?await g('/v2/specializations?ids='+ids.join(','),0):[];names().forEach(n=>{const o=S.chars[n],e=sp.find(x=>x.id==o.es),q=pr.find(x=>x.id==o.prof);o.av=(e&&e.elite&&e.profession_icon)||(q&&q.icon)||''})});
-if(aok&&dok){const raw=S.acc.apb+dap,nv=raw+(S.acc.off||0);S.acc.raw=raw;if(S.acc.ap!=null&&nv<S.acc.ap)lg(`Erfolgspunkte: Abruf ergab ${nv} (< ${S.acc.ap}) – alter Wert bleibt`);else S.acc.ap=nv}else lg('Erfolgspunkte nicht aktualisiert: Abruf unvollständig – alter Wert bleibt');S.acc.t=Date.now();{const h=S.hist=S.hist||[],z=h[h.length-1];if(!z||Date.now()-z.t>6e5){h.push({t:Date.now(),g:S.acc.gold,a:S.acc.aa,p:S.acc.ap});if(h.length>300)h.shift()}}
+if(aok&&dok){const raw=S.acc.apb+dap,nv=raw+(S.acc.off||0);S.acc.raw=raw;if(S.acc.ap!=null&&nv<S.acc.ap)lg(`Erfolgspunkte: Abruf ergab ${nv} (< ${S.acc.ap}) – alter Wert bleibt`);else S.acc.ap=nv}else lg('Erfolgspunkte nicht aktualisiert: Abruf unvollständig – alter Wert bleibt');S.acc.t=Date.now();S.syncInfo={at:S.acc.t,errors:er.length+Object.keys(S.wve||{}).length+(!aok||!dok?1:0)};{const h=S.hist=S.hist||[],z=h[h.length-1];if(!z||Date.now()-z.t>6e5){h.push({t:Date.now(),g:S.acc.gold,a:S.acc.aa,p:S.acc.ap});if(h.length>300)h.shift()}}
 if(old.aa!=null&&old.aa!==S.acc.aa)lg(`Astraler Ruhm: ${old.aa} → ${S.acc.aa}`);
 if(old.ap!=null&&old.ap!==S.acc.ap)lg(`Erfolgspunkte: ${old.ap} → ${S.acc.ap}`);
 if(old.gold!=null&&old.gold!==S.acc.gold)lg(`Gold: ${Math.floor(old.gold/1e4)} g → ${Math.floor(S.acc.gold/1e4)} g`);
 lg('Synchronisierung'+(er.length?' mit Fehlern: '+er.join('; '):' erfolgreich'));r();
 msg(er.length?'Teilweise fehlgeschlagen: '+er.join('; ')+' (403 = Recht fehlt am Key, 401 = Key ungültig)':'Synchronisiert: '+new Date().toLocaleTimeString('de-DE'))}
-document.addEventListener('click',e=>{const d=e.target.dataset;
-if(d.tab){tab=d.tab;r()}
+document.addEventListener('click',e=>{const d=(e.target.closest?.('button')||e.target).dataset;
+if(d.searchTab){tab=d.searchTab;if(d.searchChar&&names().includes(d.searchChar))sel=d.searchChar;$('#hub-search').value='';renderSearch();r();$('#v').focus()}
+else if(d.tab&&T.some(([k])=>k===d.tab)){tab=d.tab;r()}
+else if(d.profile){tab='chr';sel=d.profile;r()}
 else if(d.go){tab='rot';sel=d.go;r()}
 else if('auto' in d)auto();
 else if('resync' in d){if(S.key)sync();else{tab='set';r()}}
@@ -174,5 +190,8 @@ else if(d.c){const o=S.chars[d.c];o[d.f]=d.f=='wc'?(v===''?null:Math.min(100,Mat
 else if(d.m!=null){const m=S.maps[d.m];m[d.f]=d.f=='p'?+v:v;lg(`Karte ${m.n}: ${d.f=='p'?'Priorität '+'★'.repeat(+v):'Zuteilung '+(v||'–')}`);r()}
 else if(d.b!=null){S.builds[d.b][d.f]=v;lg(`Build „${S.builds[d.b].name}“: ${d.f} geändert`)}
 else if('imp' in d&&t.files[0]){const f=t.files[0];t.value='';if(syncing){alert('Bitte laufende Synchronisierung abschließen.');return}if(f.size>8*1024*1024){alert('Datei zu groß.');return}f.text().then(x=>{const next=parseBackup(x);if(syncing||!confirm('Lokale Daten durch die geprüfte Sicherung ersetzen? Bitte vorher exportieren.'))return;next.key=S.key;const previous=S;S=next;try{lg('Sicherung importiert')}catch(e){S=previous;throw Error('Speichern fehlgeschlagen.')}sel=null;tab='ov';Object.keys(D).forEach(k=>delete D[k]);r()}).catch(e=>alert('Import nicht abgeschlossen: '+e.message))}});
+$('#hub-search').addEventListener('input',renderSearch);
+$('#hub-search').addEventListener('keydown',e=>{if(e.key==='Escape'){$('#hub-search').value='';renderSearch()}else if(e.key==='Enter'){const first=$('#search-results button');if(first){e.preventDefault();first.click()}}});
+document.addEventListener('click',e=>{if(!e.target.closest?.('.search-wrap')){$('#hub-search').value='';renderSearch()}});
 r();
 if(S.key&&(!S.acc.t||Date.now()-S.acc.t>3e5))sync();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-rc.1 – Entwicklungsstand
+
+- NightCrow-Navigation, responsives Layout und neue Kontoübersicht.
+- Lokale Suche nach Bereichen und Charakteren, direkter Profilaufruf.
+- Kontokennzahlen mit Unterscheidung unbekannter Daten, dokumentierter Abrufstatus.
+- Bestehendes Speicherformat v1, bisherige zehn Bereiche und Schlüssel beibehalten.
+- Browserabnahme steht aus.
+
 ## 0.2.0-rc.1 – Entwicklungsstand
 
 - HTML, CSS und JavaScript in separate Dateien aufgeteilt.

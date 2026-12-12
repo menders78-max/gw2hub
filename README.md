@@ -52,3 +52,7 @@ Browserbetrieb: statisch über HTTPS oder einen lokalen HTTP-Server; ES-Module n
 Beide Web-Repositories nutzen den bereits erfolgreich ausgeführten GitHub-Pages-Branch-Workflow (`pages build and deployment`). Der zusätzliche statische Pages-Workflow im Hub wird entfernt, um doppelte Deployments zu vermeiden. Die tatsächliche Pages-Einstellung ist im Repository unter Settings → Pages zu prüfen, falls kein Deployment startet.
 
 Ein offizieller Vorabrelease wird ausschließlich über ein ausdrücklich freigegebenes Manifest `release/approved.json` veröffentlicht. Die Release-Action prüft den exakt angegebenen Commit, dessen Versionsnummer und Tests, bevor sie den GitHub-Release erstellt. Die aktuelle Abnahme gilt für 0.2.0-rc.1; keine automatische Hochstufung auf eine stabile 1.0.0. Die produktive Anwendungsdateien bleiben bei dieser Prozessänderung unverändert. Weitere Modultre​​nnung der UI erfolgt in kleinen getesteten Schritten.
+
+## Phase 3 – Dashboard (0.3.0-rc.1)
+
+Responsive Navigation, lokales Suchfeld für Bereiche und Charaktere, Account Control Center mit abgeleiteten Kennzahlen. `assets/dashboard.js` enthält die reinen Berechnungen. Fehlende Daten werden nicht als null Fortschritt dargestellt; ein neuer optionaler Synchronisierungsstatus ergänzt das bestehende Datenformat v1. Die Anzeige basiert auf dem letzten Abruf und ist nicht live. Persönliche Ziele, erweiterter Charaktermanager und vollständige Browser-/Mobilabnahme folgen.
