@@ -1,3 +1,4 @@
+import {MODES,LABELS,modesForGroup} from './qol.js';
 import {createApi} from '../assets/api.js';
 import {loadState,loadCatalog} from './engine.js';
 import {normalizeImport,suggest,entryStatus,groupStats,storeKey,exactProposals,applyProposals} from './sets.js';
@@ -35,7 +36,7 @@ function render(){
  const g=group();$('file').disabled=!active;$('export').disabled=!book;$('load').disabled=busy||!g||g.kind==='manual';$('bulk').disabled=busy||!book||!g||!catalogs[g.kind]||catalogs[g.kind].missing!==0;
  if(!g){$('details').textContent='Kein Sammlungsbuch gewählt.';$('entries').innerHTML='';$('page').textContent='';$('prev').disabled=$('next').disabled=true;return}
  const counts=groupStats(g,account()),pages=Math.max(1,Math.ceil(g.entries.length/20));page=Math.max(0,Math.min(page,pages-1));
- $('details').innerHTML='<h3>'+E(g.name)+'</h3><p class="muted">'+E(g.source)+' · '+E(g.notes)+'</p><p>'+counts.owned+' API-freigeschaltet · '+counts.missing+' laut API fehlend · '+counts.unknown+' API-Status unbekannt · '+counts.unmapped+' ohne ID-Zuordnung</p>';
+ $('details').innerHTML='<h3>'+E(g.name)+'</h3><p class="muted">'+E(g.source)+' · '+E(g.notes)+'</p><p>'+counts.owned+' API-freigeschaltet · '+counts.missing+' laut API fehlend · '+counts.unknown+' API-Status unbekannt · '+counts.unmapped+' ohne ID-Zuordnung</p><div class="mode-filters"><small>Beschaffungsbereiche (Zuordnung bearbeitbar):</small>'+MODES.map(m=>'<label><input type="checkbox" data-group-mode="'+m+'" '+(modesForGroup(g).includes(m)?'checked':'')+'> '+LABELS[m]+'</label>').join('')+'</div>';
  $('entries').innerHTML=g.entries.slice(page*20,page*20+20).map(e=>{
  const s=entryStatus(e,account()),label={owned:'API: Freigeschaltet',missing:'API: fehlt (letzter Abruf)',unknown:'API: unbekannt',unmapped:'Keine API-ID zugeordnet'}[s];
  return '<article class="set-entry" data-entry="'+E(e.id)+'"><h3>'+E(e.name)+'</h3><p class="original">Originalmarkierung: '+E(e.mark||'–')+'</p><p>'+E(e.notes)+'</p><p class="'+(s==='owned'?'owned':s==='missing'?'missing':'unknown')+'">'+label+(e.mapping?' · '+E(e.mapping.name)+' (#'+e.mapping.id+')':'')+'</p><div class="controls"><label>Eigene Checkliste<select data-manual><option value="unknown"'+(e.manual==='unknown'?' selected':'')+'>Nicht bewertet</option><option value="done"'+(e.manual==='done'?' selected':'')+'>Erledigt</option><option value="missing"'+(e.manual==='missing'?' selected':'')+'>Offen</option></select></label>'+(e.kind!=='manual'?'<label>Skin-/Farbname oder ID<input data-query type="search" value="'+E(e.query||'')+'"></label><button data-find>Vorschläge prüfen</button>'+(e.mapping?'<button data-unmap>Zuordnung lösen</button>':''):'')+'</div><div class="candidate"></div></article>';
@@ -73,3 +74,9 @@ $('bulk').onclick=()=>{
 };
 $('bulk-apply').onclick=()=>{if(!bulk||bulk.target!==active)return;try{const n=bulk.result.proposals.length;save(applyProposals(book,bulk.result.proposals));render();status(n+' geprüfte Vorschläge übernommen.')}catch{status('Speichern fehlgeschlagen.')}};
 $('bulk-cancel').onclick=()=>{bulk=null;$('bulk-review').hidden=true};
+
+$('details').addEventListener('change',ev=>{
+ const m=ev.target.dataset.groupMode,g=group();if(!g||!MODES.includes(m))return;
+ const next=structuredClone(book),target=next.groups.find(x=>x.id===groupId),modes=modesForGroup(target).filter(x=>x!==m);if(ev.target.checked)modes.push(m);target.modes=modes;
+ try{save(next);render();status('Beschaffungsbereiche gespeichert.')}catch{status('Speichern fehlgeschlagen.')}
+});

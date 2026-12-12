@@ -56,3 +56,7 @@ Ein offizieller Vorabrelease wird ausschließlich über ein ausdrücklich freige
 ## Phase 3 – Dashboard (0.3.0-rc.1)
 
 Responsive Navigation, lokales Suchfeld für Bereiche und Charaktere, Account Control Center mit abgeleiteten Kennzahlen. `assets/dashboard.js` enthält die reinen Berechnungen. Fehlende Daten werden nicht als null Fortschritt dargestellt; ein neuer optionaler Synchronisierungsstatus ergänzt das bestehende Datenformat v1. Die Anzeige basiert auf dem letzten Abruf und ist nicht live. Persönliche Ziele, erweiterter Charaktermanager und vollständige Browser-/Mobilabnahme folgen.
+
+## Collection Center und Erkundung
+
+Sammlungen sind über den Hub erreichbar. API-ID-basierte Garderobe, lokale Set-Matrix mit separat erhaltenen Originalmarkierungen, gruppierte gleich benannte Skins mit übereinstimmendem Typ und Icon (keine ID-Verschmelzung), unabhängig schaltbare Herkunftsfilter für zugeordnete Sets und Skins. Unbekannte Herkunft bleibt sichtbar. Kartenliste: 70 Vorlagennamen, additive Übernahme mit optionalem WvW; 67 Tiergefährten mit manueller Checkliste pro Waldläufer. Keine persönlichen Fortschritte oder Originaldateien in Git. Fundorte und Set-Mitgliedschaft nicht vollständig aktuell verifiziert. Produktion und Preview verwenden getrennte lokale Speicher; Sammlungsprofile und Bücher können separat als JSON übertragen werden.
