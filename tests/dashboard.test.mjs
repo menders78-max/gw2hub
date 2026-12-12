@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {accountMetrics,searchHub,syncSummary,NAV_GROUPS} from '../assets/dashboard.js';
+import {defaultState} from '../assets/model.js';
+import {parseBackup,backupData} from '../assets/backup.js';
+test('All ten existing navigation areas retained exactly once',()=>{const tabs=NAV_GROUPS.flatMap(([,a])=>a.map(([k])=>k));assert.equal(tabs.length,10);assert.equal(new Set(tabs).size,10);assert.deepEqual([...tabs].sort(),['ov','rot','chr','map','bld','tpl','wv','hw','fs','set'].sort())});
+test('Unknown API metrics stay unknown',()=>{const m=accountMetrics(defaultState());assert.equal(m.mounts,null);assert.equal(m.masteries,null);assert.equal(m.daily,null);assert.equal(m.bags,null)});
+test('Account metrics are derived from existing data',()=>{const s=defaultState();s.chars={A:{lvl:80,fr:5,sl:20},B:{lvl:50}};s.mounts={have:['Raptor'],miss:['Greif']};s.msd=[{h:2,t:5},{h:1,t:1}];s.wv={daily:{objectives:[{claimed:true},{progress_current:1,progress_complete:1},{progress_current:0,progress_complete:1}]}};s.wve={daily:'403'};const m=accountMetrics(s);assert.equal(m.characters,2);assert.equal(m.maxLevel,1);assert.deepEqual(m.bags,{done:5,total:20});assert.deepEqual(m.masteries,{done:3,total:6});assert.deepEqual(m.daily,{done:2,total:3});assert.equal(m.dailyStale,true)});
+test('Search uses local names and sections only',()=>{const s=defaultState();s.chars={'Tekk Zündfunke':{prof:'Engineer'}};assert.equal(searchHub('ZÜND',s)[0].character,'Tekk Zündfunke');assert.equal(searchHub('karten',s)[0].tab,'map');assert.deepEqual(searchHub('',s),[])});
+test('Legacy timestamps are not treated as successful sync',()=>{const s=defaultState();s.acc.t=123;assert.equal(syncSummary(s).state,'unknown');s.syncInfo={at:124,errors:2};assert.equal(syncSummary(s).state,'partial');s.syncInfo.errors=0;assert.equal(syncSummary(s).state,'ok')});
+test('New sync metadata is optional and validated in backups',()=>{const s=defaultState();s.syncInfo={at:123,errors:2};assert.deepEqual(parseBackup(JSON.stringify(backupData(s))).syncInfo,s.syncInfo);s.syncInfo.errors=-1;assert.throws(()=>parseBackup(JSON.stringify(s)))});

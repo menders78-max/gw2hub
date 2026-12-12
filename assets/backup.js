@@ -24,6 +24,7 @@ function parseBackup(raw){
   if(!arr(x.log,l=>plain(l)&&num(l.t)&&str(l.m),10000)||!fields(x.acc,['gold','aa','ap','apb','raw','off','t'],num)||!opt(x.acc,'name',str))throw Error('Ungültige Kontodaten.');
   if(!opt(x,'hist',a=>arr(a,h=>plain(h)&&num(h.t)&&fields(h,['g','a','p'],num),10000))||!opt(x,'mounts',m=>plain(m)&&arr(m.have,str)&&arr(m.miss,str))||!opt(x,'ms',a=>arr(a,str))||!opt(x,'msd',a=>arr(a,m=>plain(m)&&str(m.n)&&safeName(m.r||'Sonstige')&&count(m.h)&&count(m.t)&&m.h<=m.t&&m.t<=1000&&opt(m,'levels',a=>arr(a,l=>plain(l)&&str(l.n)&&count(l.p),1000)&&a.length===m.t))))throw Error('Ungültige Fortschrittsdaten.');
   if(!opt(x,'day',d=>plain(d)&&arr(d.wb,str)&&arr(d.mc,str)&&count(d.wn)&&count(d.mn)))throw Error('Ungültige Tagesdaten.');
+  if(!opt(x,'syncInfo',v=>plain(v)&&count(v.at)&&count(v.errors)))throw Error('Ungültiger Synchronisierungsstatus.');
   const vaultKeys=['daily','weekly','special'];
   const vaultMap=(v,f)=>plain(v)&&Object.entries(v).every(([k,z])=>vaultKeys.includes(k)&&f(z));
   if(!opt(x,'wv',v=>vaultMap(v,z=>plain(z)&&count(z.meta_progress_current)&&count(z.meta_progress_complete)&&arr(z.objectives||[],o=>plain(o)&&str(o.title)&&count(o.progress_current)&&count(o.progress_complete)&&count(o.acclaim)&&opt(o,'claimed',v=>typeof v==='boolean'))))||!opt(x,'wvt',v=>vaultMap(v,num))||!opt(x,'wve',v=>vaultMap(v,str)))throw Error('Ungültige Magierverliesdaten.');
