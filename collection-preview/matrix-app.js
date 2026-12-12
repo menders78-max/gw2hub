@@ -6,6 +6,7 @@ import {loadPublicBook,readPublicCache,savePublicCache} from './public-catalog.j
 import {missingSkins,parseItemIds,procurement,coin} from './procurement.js';
 import {beginScan,scanNext,accountMaterials,recipesFor} from './crafting.js';
 import {buildAdvisor} from './advisor.js';
+import {loadEconomy,recipeReadiness,currencyRequirements} from './economy.js';
 import {emptyPlan,normalizePlan,planKey,groupKey,progress,rankGroups,addShopping,shoppingSummary,goldBudget} from './planning.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -22,9 +23,10 @@ $('mode-filters').innerHTML=MODES.map(m=>'<label><input type="checkbox" data-mod
 $('mode-filters').onchange=e=>{const m=e.target.dataset.mode;if(!MODES.includes(m))return;hidden=hidden.filter(x=>x!==m);if(!e.target.checked)hidden.push(m);try{localStorage.setItem(modeKey,JSON.stringify(hidden))}catch{}page=0;hideDetail();render()};
 let procGroup=null,procEpoch=0,plan=emptyPlan(),planBroken=false,procRows=[],procAt=0;
 let scan=null,scanBusy=false,stock=null,craftEpoch=0,craftItem=null,materialEpoch=0;
+let economy=null,economyEpoch=0,economyBusy=false;
 const hideDetail=()=>{$('detail').hidden=true;$('detail').replaceChildren();$('procurement').hidden=true;procGroup=null;procRows=[];procEpoch++;scan=null;scanBusy=false;craftEpoch++;materialEpoch++;stock=null;craftItem=null;$('material-key').value='';$('craft').hidden=true};
 function loadAccount(){
- active=$('account').value;privateBook=null;page=0;hideDetail();plan=emptyPlan();planBroken=false;
+ active=$('account').value;privateBook=null;page=0;hideDetail();economy=null;economyEpoch++;economyBusy=false;$('economy-key').value='';$('economy-item').value='';$('economy-stock').replaceChildren();renderEconomy();plan=emptyPlan();planBroken=false;
  if(active)try{const raw=localStorage.getItem(planKey(env,active));if(raw)plan=normalizePlan(JSON.parse(raw))}catch{planBroken=true}
  $('plan-budget').value=plan.budget===null?'':String(plan.budget/10000);renderShopping();
  try{const raw=active&&localStorage.getItem(storeKey(env,active));if(raw)privateBook=normalizeImport(JSON.parse(raw))}catch{}
@@ -87,7 +89,7 @@ $('proc-load').onclick=async()=>{
 
 function persistPlan(next,replace=false){
  if(!active||planBroken&&!replace)return false;
- try{const valid=normalizePlan(next);localStorage.setItem(planKey(env,active),JSON.stringify(valid));plan=valid;planBroken=false;renderShopping();renderAdvisor();return true}catch{$('plan-status').textContent='Speichern fehlgeschlagen. Bisheriger Plan bleibt erhalten.';return false}
+ try{const valid=normalizePlan(next);localStorage.setItem(planKey(env,active),JSON.stringify(valid));plan=valid;planBroken=false;renderShopping();renderAdvisor();renderEconomy();return true}catch{$('plan-status').textContent='Speichern fehlgeschlagen. Bisheriger Plan bleibt erhalten.';return false}
 }
 function renderShopping(){
  const s=shoppingSummary(plan,acc());for(const id of ['budget-save','plan-budget','plan-export'])$(id).disabled=!active||planBroken;$('plan-import').disabled=!active;
@@ -98,7 +100,7 @@ $('plan-filter').onchange=$('plan-sort').onchange=()=>{page=0;hideDetail();rende
 $('budget-save').onclick=()=>{try{const next=normalizePlan(plan);next.budget=goldBudget($('plan-budget').value);persistPlan(next)}catch(e){$('plan-status').textContent=e.message}};
 $('shopping').onclick=e=>{const b=e.target.closest('button[data-remove-skin]');if(!b)return;persistPlan({...plan,shopping:plan.shopping.filter(x=>x.id!==Number(b.dataset.removeSkin))})};
 $('proc-add').onclick=()=>{if(procGroup&&active)persistPlan(addShopping(plan,missingSkins(procGroup,acc())))};
-$('proc-results').onclick=e=>{const cb=e.target.closest('button[data-craft-item]');if(cb){const s=procRows.find(x=>x.id===Number(cb.dataset.craftSkin)),c=s?.options.find(x=>x.id===Number(cb.dataset.craftItem));if(c){craftItem=c;$('craft').hidden=false;$('material-status').textContent=stock?'Materiallager geladen (nur diese Ansicht).':'Kein Materiallager geladen.';runCraft();$('craft').scrollIntoView({block:'nearest'})}return}const b=e.target.closest('button[data-quote-skin]');if(!b||!procGroup||!active||!procAt)return;const s=procRows.find(x=>x.id===Number(b.dataset.quoteSkin)),c=s?.options.find(x=>x.id===Number(b.dataset.quoteItem));if(!s||s.status!=='missing'||!c||c.sell===null)return;const next=addShopping(plan,[s]),row=next.shopping.find(x=>x.id===s.id);if(!row)return;row.quote={item:c.id,name:c.name,price:c.sell,at:procAt};persistPlan(next)};
+$('proc-results').onclick=e=>{const cb=e.target.closest('button[data-craft-item]');if(cb){const s=procRows.find(x=>x.id===Number(cb.dataset.craftSkin)),c=s?.options.find(x=>x.id===Number(cb.dataset.craftItem));if(c){craftItem=c;$('craft').hidden=false;$('material-status').textContent=stock?'Materiallager geladen (nur diese Ansicht).':economy?.completeStock?'Vollständiger Kontoreserven-Abruf als Grundlage; ggf. Umlagerung nötig.':'Kein vollständiger Bestand geladen.';runCraft();$('craft').scrollIntoView({block:'nearest'})}return}const b=e.target.closest('button[data-quote-skin]');if(!b||!procGroup||!active||!procAt)return;const s=procRows.find(x=>x.id===Number(b.dataset.quoteSkin)),c=s?.options.find(x=>x.id===Number(b.dataset.quoteItem));if(!s||s.status!=='missing'||!c||c.sell===null)return;const next=addShopping(plan,[s]),row=next.shopping.find(x=>x.id===s.id);if(!row)return;row.quote={item:c.id,name:c.name,price:c.sell,at:procAt};persistPlan(next)};
 $('plan-export').onclick=()=>{if(!active||planBroken)return;const data={format:'nightcrow.collection.plan.v1',account:active,plan:normalizePlan(plan)},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='nightcrow-sammlungsplan.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('plan-import').onchange=async e=>{const file=e.target.files[0],target=active;e.target.value='';if(!file||!target)return;try{if(file.size>8*1024*1024)throw Error('Datei zu groß');const x=JSON.parse(await file.text());if(x.format!=='nightcrow.collection.plan.v1'||x.account!==target||active!==target)throw Error('Plan gehört zu einem anderen Konto');const next=normalizePlan(x.plan);if(confirm('Plan des ausgewählten Kontos ersetzen?')&&active===target&&persistPlan(next,true)){$('plan-budget').value=plan.budget===null?'':String(plan.budget/10000);render()}}catch(e){$('plan-status').textContent='Import fehlgeschlagen: '+e.message}};
 
@@ -118,9 +120,9 @@ async function runCraft(){
  if(!craftItem)return;const epoch=++craftEpoch,item=craftItem;
  $('craft-status').textContent='Rezepte und Zutatenpreise werden geprüft …';$('craft-results').replaceChildren();
  try{
-  const r=await recipesFor(createApi({getKey:()=>''}),item.id,stock);if(epoch!==craftEpoch)return;
+  const r=await recipesFor(createApi({getKey:()=>''}),item.id,stock??(economy?.completeStock?economy.stock:null));if(epoch!==craftEpoch)return;
   $('craft-status').textContent=item.name+' · '+r.total+' Rezept-IDs · '+r.missing+' nicht auswertbar'+(r.limited?' · erste 20 geprüft':'')+' · '+new Date(r.at).toLocaleString('de-DE');
-  $('craft-results').innerHTML='<p>Sofortkauf des Gegenstands: '+E(coin(item.sell))+'</p>'+(r.recipes.map(x=>{const a=x.estimate;return '<section class="card"><h3>Rezept #'+x.id+'</h3><p>'+E(x.disciplines.join(', '))+' · Stufe '+E(x.rating??'–')+' · ergibt '+a.output+' Stück</p><p>Alle direkten Zutaten kaufen (Schätzung): '+E(coin(a.full))+' · Zukauf nach Materiallager: '+E(coin(a.cash))+'</p><p class="muted">'+(a.full===null?'Keine vollständige Kostenangabe (Preis, Menge oder Sonderzutat fehlt). ':'')+(a.extra?'Zusätzliche Gildenzutaten. ':'')+'Kein automatischer Nachweis, dass das Rezept herstellbar oder günstiger ist.</p><div class="matrix-wrap"><table class="matrix"><thead><tr><th>Zutat</th><th>Benötigt</th><th>Materiallager</th><th>Zukauf</th><th>Stückpreis</th></tr></thead><tbody>'+a.rows.map(y=>'<tr><td>'+E(y.name)+'</td><td>'+y.count+'</td><td>'+E(y.have??'–')+'</td><td>'+E(y.need??'–')+'</td><td>'+E(coin(y.unit))+'</td></tr>').join('')+'</tbody></table></div></section>'}).join('')||'<p>Kein auswertbares Rezept gefunden.</p>');
+  $('craft-results').innerHTML='<p>Sofortkauf des Gegenstands: '+E(coin(item.sell))+'</p>'+(r.recipes.map(x=>{const a=x.estimate;return '<section class="card"><h3>Rezept #'+x.id+'</h3><p>'+E(x.disciplines.join(', '))+' · Stufe '+E(x.rating??'–')+' · ergibt '+a.output+' Stück</p><p>Alle direkten Zutaten kaufen (Schätzung): '+E(coin(a.full))+' · Zukauf nach gewähltem Bestand: '+E(coin(a.cash))+'</p>'+readinessHtml(x)+'<p class="muted">'+(a.full===null?'Keine vollständige Kostenangabe (Preis, Menge oder Sonderzutat fehlt). ':'')+(a.extra?'Zusätzliche Gildenzutaten. ':'')+'Kein automatischer Nachweis, dass das Rezept herstellbar oder günstiger ist.</p><div class="matrix-wrap"><table class="matrix"><thead><tr><th>Zutat</th><th>Benötigt</th><th>Bestand</th><th>Zukauf</th><th>Stückpreis</th></tr></thead><tbody>'+a.rows.map(y=>'<tr><td>'+E(y.name)+'</td><td>'+y.count+'</td><td>'+E(y.have??'–')+'</td><td>'+E(y.need??'–')+'</td><td>'+E(coin(y.unit))+'</td></tr>').join('')+'</tbody></table></div></section>'}).join('')||'<p>Kein auswertbares Rezept gefunden.</p>');
  }catch{if(epoch===craftEpoch)$('craft-status').textContent='Rezeptabruf fehlgeschlagen.'}
 }
 $('material-load').onclick=async()=>{
@@ -157,6 +159,32 @@ $('advisor-results').onclick=e=>{
  if(b.hasAttribute('data-advisor-proc'))openProc(r.group);
  else if(b.hasAttribute('data-advisor-add')&&active&&!planBroken)persistPlan(addShopping(plan,r.missing));
 };
+
+function readinessHtml(x){
+ const r=recipeReadiness(x,economy),label={listed:'In der Rezeptliste vorhanden',auto:'Automatische Freischaltung laut Rezeptflag',notListed:'Nicht in der Rezeptliste; Rezeptblatt prüfen',unknown:'Freischaltung unbekannt'}[r.unlock];
+ const list=a=>a.map(c=>E(c.name)+' ('+E(c.discipline)+', '+c.rating+')').join(', ');
+ const currencies=currencyRequirements(x,economy);
+ return '<p>Rezeptstatus: '+E(label)+'<br>Aktiver Beruf mit ausreichender Stufe: '+(list(r.active)||'nicht bestätigt')+'<br>Inaktiver passender Beruf: '+(list(r.inactive)||'nicht bestätigt')+(r.partial?' · Berufsabruf unvollständig':'')+'</p>'+(currencies.length?'<p>Separate Währungszutaten: '+currencies.map(c=>E(c.name)+': '+c.count+' benötigt, '+E(c.have??'unbekannt')+' vorhanden'+(c.covered===false?' (nicht ausreichend)':'')).join(' · ')+'</p>':'');
+}
+function renderEconomy(){
+ const e=economy,coins=e?.wallet?.get(1);
+ $('economy-load').disabled=!active||economyBusy;$('economy-clear').disabled=!e&&!economyBusy;$('economy-budget').disabled=!active||planBroken||coins==null||coins>1e12;
+ $('economy-find').disabled=!e;$('economy-status').textContent=economyBusy?'Kontoreserven werden geladen …':!active?'Bitte synchronisiertes Konto wählen.':!e?'Noch kein Ressourcenabruf.':new Date(e.at).toLocaleString('de-DE')+' · '+(e.failed.length?'Teilabruf: '+e.failed.join(', '):'Alle angeforderten Bereiche geladen')+' · '+(e.completeStock?'Bestandsquellen vollständig':'Bestandsquellen unvollständig; kein automatischer Zukaufvergleich auf dieser Basis');
+ if(!e){$('economy-results').replaceChildren();return}
+ const wallet=e.wallet?[...e.wallet].sort((a,b)=>a[0]===1?-1:b[0]===1?1:(e.currencyNames.get(a[0])||'').localeCompare(e.currencyNames.get(b[0])||'','de')):null;
+ $('economy-results').innerHTML='<div class="grid"><div class="card"><small>Goldbestand</small><div class="metric">'+E(coin(coins))+'</div></div><div class="card"><small>Rezept-IDs im Konto</small><div class="metric">'+E(e.recipes?.size??'–')+'</div></div><div class="card"><small>Verschiedene Gegenstands-IDs aus geladenen Quellen</small><div class="metric">'+e.stock.size+'</div></div></div><details><summary>Geldbörse ('+(wallet?.length??'unbekannt')+' Währungen)</summary>'+(wallet?wallet.map(([id,n])=>'<p>'+E(e.currencyNames.get(id)||'Währung #'+id)+': '+E(id===1?coin(n):n.toLocaleString('de-DE'))+'</p>').join(''):'<p>Nicht geladen.</p>')+'</details><details><summary>Handwerksberufe je Charakter</summary>'+e.chars.map(c=>'<p><b>'+E(c.name)+'</b><br>'+(c.crafting?c.crafting.map(x=>E(x.discipline)+' '+x.rating+(x.active?' (aktiv)':' (inaktiv)')).join(' · ')||'Keine Angaben':'Nicht geladen')+'</p>').join('')+'</details>';
+}
+$('economy-load').onclick=async()=>{
+ if(!active||economyBusy)return;let token=$('economy-key').value.trim();$('economy-key').value='';if(!token){$('economy-status').textContent='Bitte API-Key eingeben.';return}
+ const expected=active,epoch=++economyEpoch;economyBusy=true;renderEconomy();let error='';
+ try{const r=await loadEconomy(createApi({getKey:()=>token}),expected,{onProgress:(n,t)=>{if(epoch===economyEpoch)$('economy-status').textContent='Charakterdaten '+n+'/'+t+' geprüft …'}});if(epoch!==economyEpoch||active!==expected)return;economy=r;$('economy-stock').replaceChildren();if(craftItem)runCraft()}
+ catch(e){error=e.message==='API-Key gehört nicht zum gewählten Konto.'?e.message:'Ressourcenabruf fehlgeschlagen.'}
+ finally{token='';if(epoch===economyEpoch){economyBusy=false;renderEconomy();if(error)$('economy-status').textContent=error+' Bisherige Daten unverändert.'}}
+};
+$('economy-clear').onclick=()=>{economyEpoch++;economyBusy=false;economy=null;$('economy-key').value='';$('economy-stock').replaceChildren();renderEconomy();if(craftItem)runCraft()};
+$('economy-budget').onclick=()=>{const n=economy?.wallet?.get(1);if(n==null||!active||planBroken||n>1e12)return;if(!confirm('Den zuletzt abgerufenen Goldbestand als persönliches Budget übernehmen?'))return;const next={...plan,budget:n};if(persistPlan(next))$('plan-budget').value=String(n/10000)};
+$('economy-find').onclick=()=>{if(!economy)return;const id=Number($('economy-item').value);if(!Number.isSafeInteger(id)||id<=0){$('economy-stock').textContent='Bitte eine gültige Gegenstands-ID eingeben.';return}const e=economy;$('economy-stock').innerHTML='<p><b>#'+id+' · '+(e.completeStock?'Übertragbarer Bestand: ':'Bekannter übertragbarer Teilbestand: ')+(e.stock.get(id)||0)+'</b></p>'+e.sources.map(([label,m])=>'<p>'+E(label)+': '+E(m===null?'unbekannt':m.get(id)||0)+'</p>').join('')};
 loadAccount();if(!publicData)refresh();
+
 
 
