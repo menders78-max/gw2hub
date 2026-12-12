@@ -1,19 +1,19 @@
 import {createApi} from '../assets/api.js';
 import {loadState,loadCatalog} from './engine.js';
-import {normalizeImport,suggest,entryStatus,groupStats,storeKey} from './sets.js';
+import {normalizeImport,suggest,entryStatus,groupStats,storeKey,exactProposals,applyProposals} from './sets.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const environment=document.documentElement.dataset.environment==='preview'?'preview':'production';
-let accounts=[],active='',book=null,pending=null,groupId='',page=0,busy=false;
+let accounts=[],active='',book=null,pending=null,groupId='',page=0,busy=false,bulk=null;
 const catalogs={skins:null,dyes:null};
 const status=t=>{$('status').textContent=t};
 try{accounts=loadState(localStorage,'nightcrow.collection.'+environment+'.v1').accounts}catch{status('Kontoprofile nicht lesbar.')}
 $('account').innerHTML='<option value="">Bitte Konto wählen</option>'+accounts.map(a=>'<option value="'+E(a.id)+'">'+E(a.name)+'</option>').join('');
 const account=()=>accounts.find(a=>a.id===active);
 const group=()=>book?.groups.find(g=>g.id===groupId);
-const save=next=>{localStorage.setItem(storeKey(environment,active),JSON.stringify(normalizeImport(next)));book=next};
+const save=next=>{localStorage.setItem(storeKey(environment,active),JSON.stringify(normalizeImport(next)));book=next;bulk=null;$('bulk-review').hidden=true};
 function changeAccount(){
- active=$('account').value;book=null;pending=null;groupId='';page=0;$('confirm').hidden=true;$('search').value='';$('file').value='';
+ active=$('account').value;bulk=null;$('bulk-review').hidden=true;book=null;pending=null;groupId='';page=0;$('confirm').hidden=true;$('search').value='';$('file').value='';
  if(active)try{const raw=localStorage.getItem(storeKey(environment,active));if(raw)book=normalizeImport(JSON.parse(raw));status(book?'Lokales Sammlungsbuch geladen.':'Noch kein Sammlungsbuch für dieses Konto.')}catch{status('Sammlungsbuch nicht lesbar. Import kann es nach Bestätigung ersetzen.')}
  renderGroups();
 }
@@ -32,7 +32,7 @@ function renderGroups(){
  $('group').innerHTML=gs.map(g=>'<option value="'+E(g.id)+'">'+E(g.name+' · '+g.source)+'</option>').join('');$('group').value=groupId;render();
 }
 function render(){
- const g=group();$('file').disabled=!active;$('export').disabled=!book;$('load').disabled=busy||!g||g.kind==='manual';
+ const g=group();$('file').disabled=!active;$('export').disabled=!book;$('load').disabled=busy||!g||g.kind==='manual';$('bulk').disabled=busy||!book||!g||!catalogs[g.kind]||catalogs[g.kind].missing!==0;
  if(!g){$('details').textContent='Kein Sammlungsbuch gewählt.';$('entries').innerHTML='';$('page').textContent='';$('prev').disabled=$('next').disabled=true;return}
  const counts=groupStats(g,account()),pages=Math.max(1,Math.ceil(g.entries.length/20));page=Math.max(0,Math.min(page,pages-1));
  $('details').innerHTML='<h3>'+E(g.name)+'</h3><p class="muted">'+E(g.source)+' · '+E(g.notes)+'</p><p>'+counts.owned+' API-freigeschaltet · '+counts.missing+' laut API fehlend · '+counts.unknown+' API-Status unbekannt · '+counts.unmapped+' ohne ID-Zuordnung</p>';
@@ -63,3 +63,13 @@ $('entries').addEventListener('click',ev=>{
  }
 });
 renderGroups();
+
+$('bulk').onclick=()=>{
+ const g=group(),c=catalogs[g?.kind];if(!book||!c||c.missing)return;
+ const result=exactProposals(book,g.kind,c.items);bulk={target:active,result};
+ $('bulk-summary').textContent=result.proposals.length+' eindeutige Namensvorschläge · '+result.ambiguous+' mehrdeutig · '+result.unmatched+' ohne exakten Treffer. Nur unzugeordnete Einträge mit explizitem Suchnamen in allen Gruppen dieser Kategorie.';
+ $('bulk-list').replaceChildren();for(const p of result.proposals){const li=document.createElement('li');li.textContent=p.source+' → '+p.item.name+' (#'+p.item.id+')';$('bulk-list').append(li)}
+ $('bulk-apply').disabled=!result.proposals.length;$('bulk-review').hidden=false;
+};
+$('bulk-apply').onclick=()=>{if(!bulk||bulk.target!==active)return;try{const n=bulk.result.proposals.length;save(applyProposals(book,bulk.result.proposals));render();status(n+' geprüfte Vorschläge übernommen.')}catch{status('Speichern fehlgeschlagen.')}};
+$('bulk-cancel').onclick=()=>{bulk=null;$('bulk-review').hidden=true};

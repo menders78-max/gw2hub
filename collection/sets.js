@@ -47,3 +47,29 @@ export function groupStats(group,account){
  return counts;
 }
 export function storeKey(environment,id){if(!/^[A-Za-z0-9-]+$/.test(id))throw Error('Ungültiges Konto.');return 'nightcrow.collection.sets.'+(environment==='preview'?'preview':'production')+'.'+id+'.v1'}
+
+export function exactProposals(book,kind,items){
+ const index=new Map();
+ for(const x of items.filter(x=>x.kind===kind)){
+  const key=normalizeName(x.name,kind);
+  if(!index.has(key))index.set(key,new Map());
+  index.get(key).set(x.id,x);
+ }
+ const proposals=[];let ambiguous=0,unmatched=0;
+ for(const g of book.groups)for(const e of g.entries){
+  if(e.kind!==kind||e.mapping||!e.query.trim())continue;
+  const matches=[...(index.get(normalizeName(e.query,kind))?.values()||[])];
+  if(matches.length===1)proposals.push({groupId:g.id,entryId:e.id,source:e.name,item:matches[0]});
+  else if(matches.length>1)ambiguous++;else unmatched++;
+ }
+ return {proposals,ambiguous,unmatched};
+}
+export function applyProposals(book,proposals){
+ const next=normalizeImport(book);
+ const groups=new Map(next.groups.map(g=>[g.id,new Map(g.entries.map(e=>[e.id,e]))]));
+ for(const p of proposals){
+  const e=groups.get(p.groupId)?.get(p.entryId);
+  if(e&&!e.mapping&&e.kind===p.item.kind&&normalizeName(e.query,e.kind)===normalizeName(p.item.name,e.kind))e.mapping={kind:e.kind,id:p.item.id,name:p.item.name};
+ }
+ return normalizeImport(next);
+}
