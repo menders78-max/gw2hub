@@ -72,3 +72,7 @@ Je Set in der Matrix: fehlende Skin-IDs (Gaststatus unbekannt), deutsche Wiki-Su
 ## Collection Alpha 6 – Sammlungsplanung
 
 Fortschrittsfilter und Sortierung über die aktuell geladene Kategorie (keine Garantie vollständiger Sets); Favoriten, deduplizierte Einkaufsliste, optionales Goldbudget und ausgewählte Preis-Momentaufnahmen je Konto und Umgebung lokal. Unbekannte oder nicht zugeordnete Teile zählen nicht als fehlend; Fast-vollständig nur bei 1–3 bekannten fehlenden Einträgen ohne unbekannte. Preis-Zwischensumme ist keine vollständige Kostenprognose. Separate JSON-Sicherung an Konto-ID gebunden. Keine privaten Daten im Repository.
+
+## Collection Alpha 7 – Gegenstandssuche und Handwerk
+
+Optionale, schrittweise Suche in öffentlichen Gegenstands-IDs (1.000 je Klick, pro gewähltem Set im Arbeitsspeicher); explizite Verknüpfungen, keine vollständige Abdeckung. Rezeptausgabe-Suche, maximal 20 Rezepte je Gegenstand, direkte Zutaten und aktuelle geschätzte Zukaufkosten. Materiallager optional über separat eingegebenen Key mit account und inventories; Identität vor Abruf geprüft, nur im Arbeitsspeicher, keine Bank/Inventare, keine rekursive Herstellung oder Prüfung der Rezeptfreischaltung. Nicht handelbare oder nicht bewertbare Zutaten führen zu unbekannten Gesamtkosten. Keine Kaufautomation.
