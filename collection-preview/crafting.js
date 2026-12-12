@@ -23,7 +23,8 @@ export function ingredients(recipe){
  if(!Array.isArray(recipe?.ingredients)||!recipe.ingredients.length||!id(recipe.output_item_count))throw Error('Rezept unvollständig');
  const m=new Map();
  for(const x of recipe.ingredients){
-  const type=x.type||'Item',key=x.id??x.item_id;
+  const type=x.type??'Item',key=x.id??x.item_id;
+  if(!['Item','Currency','GuildUpgrade'].includes(type))throw Error('Unbekannter Zutatentyp');
   if(!id(key)||!id(x.count))throw Error('Zutat unvollständig');
   const k=type+':'+key,prev=m.get(k),n=(prev?.count||0)+x.count;if(!id(n))throw Error('Zutatenmenge ungültig');m.set(k,{type,id:key,count:n});
  }

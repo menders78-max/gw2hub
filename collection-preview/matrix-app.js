@@ -65,7 +65,7 @@ $('matrix').onclick=ev=>{
 
 const wikiLink=name=>'https://wiki-de.guildwars2.com/index.php?search='+encodeURIComponent(name);
 function openProc(g){
- procGroup=g;procEpoch++;procAt=0;scan=null;scanBusy=false;stock=null;craftItem=null;craftEpoch++;materialEpoch++;$('craft').hidden=true;$('scan-items').disabled=false;$('scan-status').textContent='Optional: schrittweise Suche nach expliziten Skin-Verknüpfungen im öffentlichen Gegenstandskatalog.';$('material-key').value='';$('proc-add').disabled=!active||planBroken||!acc()?.skins;$('procurement').hidden=false;$('proc-ids').value='';$('proc-load').disabled=false;
+ procGroup=g;procEpoch++;procAt=0;$('material-load').disabled=false;scan=null;scanBusy=false;stock=null;craftItem=null;craftEpoch++;materialEpoch++;$('craft').hidden=true;$('scan-items').disabled=false;$('scan-status').textContent='Optional: schrittweise Suche nach expliziten Skin-Verknüpfungen im öffentlichen Gegenstandskatalog.';$('material-key').value='';$('proc-add').disabled=!active||planBroken||!acc()?.skins;$('procurement').hidden=false;$('proc-ids').value='';$('proc-load').disabled=false;
  const skins=missingSkins(g,acc());
  $('proc-title').textContent=g.name+' · '+skins.length+(acc()?.skins?' fehlende, zugeordnete Skins':' zugeordnete Skins (Freischaltungsstatus unbekannt)');
  $('proc-status').textContent=skins.length?'Wiki-Quellen sind sofort verfügbar. Gegenstands-IDs aus Sammlungserfolgen werden beim Prüfen automatisch herangezogen, weitere können ergänzt werden.':'Keine fehlenden zugeordneten Skins gefunden. Unzugeordnete Einträge sind nicht enthalten.';
@@ -76,7 +76,7 @@ function renderProc(rows){procRows=rows;
  $('proc-results').innerHTML=rows.length?'<div class="matrix-wrap"><table class="matrix"><thead><tr><th>Skin</th><th>Verknüpfte Gegenstände / Handelsposten</th><th>Beschaffungsquelle</th></tr></thead><tbody>'+rows.map(s=>'<tr><td>'+E(s.name)+'<br><small>#'+s.id+' · '+(s.status==='missing'?'Fehlt':'Unbekannt')+'</small></td><td>'+ (s.options.length?s.options.map(c=>'<div><a target="_blank" rel="noopener noreferrer" href="'+E(wikiLink(c.name))+'">'+E(c.name)+'</a> (#'+c.id+')<br><small>Sofortkauf: '+E(coin(c.sell))+' · Kaufangebot: '+E(coin(c.buy))+(c.skins.length>1?' · mehrere Skin-Verknüpfungen, Freischaltumfang prüfen':'')+'</small><br><button data-craft-item="'+c.id+'" data-craft-skin="'+s.id+'">Handwerk prüfen</button>'+(s.status==='missing'&&c.sell!==null&&active&&!planBroken?'<br><button data-quote-skin="'+s.id+'" data-quote-item="'+c.id+'">Mit Preis vormerken</button>':'')+'</div>').join('<hr>'):'Noch kein verknüpfter Gegenstand mit Preisprüfung')+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+E(wikiLink(s.name))+'">Im GW2-Wiki suchen</a></td></tr>').join('')+'</tbody></table></div>':'<p>Keine passenden Skins.</p>';
 }
 $('proc-load').onclick=async()=>{
- if(!procGroup)return;let ids;try{ids=parseItemIds($('proc-ids').value)}catch(e){$('proc-status').textContent=e.message;return}
+ if(!procGroup||scanBusy)return;let ids;try{ids=parseItemIds($('proc-ids').value)}catch(e){$('proc-status').textContent=e.message;return}
  const epoch=++procEpoch,g=procGroup,account=acc();$('proc-load').disabled=true;$('proc-status').textContent='Gegenstände und Handelspostenangebote werden geprüft …';
  try{const r=await procurement(createApi({getKey:()=>''}),g,account,[...new Set([...ids,...(scan?.matches||[])])]);if(epoch!==procEpoch)return;procAt=r.at;renderProc(r.rows);$('proc-status').textContent=r.checked+' Gegenstands-IDs geprüft · '+r.rows.filter(x=>x.options.some(c=>c.sell!==null)).length+' Skins mit einem bekannten Sofortkaufangebot · '+r.itemErrors+' Gegenstandsdetails fehlen · '+r.priceUnknown+' Preisantworten fehlen'+(r.achievementError?' · Erfolg nicht abrufbar':'')+(r.capped?' · Abruf auf 400 IDs begrenzt':'')+' · '+new Date(r.at).toLocaleString('de-DE')+'. Keine vollständige Preissuche.'}
  catch{if(epoch===procEpoch)$('proc-status').textContent='Abruf fehlgeschlagen. Wiki-Quellen bleiben verfügbar.'}
@@ -101,16 +101,16 @@ $('plan-export').onclick=()=>{if(!active||planBroken)return;const data={format:'
 $('plan-import').onchange=async e=>{const file=e.target.files[0],target=active;e.target.value='';if(!file||!target)return;try{if(file.size>8*1024*1024)throw Error('Datei zu groß');const x=JSON.parse(await file.text());if(x.format!=='nightcrow.collection.plan.v1'||x.account!==target||active!==target)throw Error('Plan gehört zu einem anderen Konto');const next=normalizePlan(x.plan);if(confirm('Plan des ausgewählten Kontos ersetzen?')&&active===target&&persistPlan(next,true)){$('plan-budget').value=plan.budget===null?'':String(plan.budget/10000);render()}}catch(e){$('plan-status').textContent='Import fehlgeschlagen: '+e.message}};
 
 $('scan-items').onclick=async()=>{
- if(!procGroup||scanBusy)return;const epoch=procEpoch,g=procGroup,request=createApi({getKey:()=>''}),wanted=missingSkins(g,acc()).map(x=>x.id);
+ if(!procGroup||scanBusy||$('proc-load').disabled)return;const epoch=procEpoch,g=procGroup,request=createApi({getKey:()=>''}),wanted=missingSkins(g,acc()).map(x=>x.id);
  if(!wanted.length){$('scan-status').textContent='Keine gesuchten Skin-IDs.';return}
- scanBusy=true;$('scan-items').disabled=true;
+ scanBusy=true;$('scan-items').disabled=true;$('proc-load').disabled=true;
  try{
   const start=scan||beginScan(await request('/v2/items',0));if(epoch!==procEpoch)return;
   const next=await scanNext(request,start,wanted,1000,(n,t)=>{if(epoch===procEpoch)$('scan-status').textContent=n+' / '+t+' IDs durchsucht …'});
   if(epoch!==procEpoch)return;scan=next;
   $('scan-status').textContent=scan.cursor+' / '+scan.ids.length+' IDs geprüft · '+scan.matches.length+' verknüpfte Gegenstände · '+scan.failed+' ohne Details. '+(scan.cursor===scan.ids.length?'Katalogdurchlauf beendet.':'Weitere Blöcke können geprüft werden.')+' Jetzt Gegenstände und Preise prüfen.';
  }catch{if(epoch===procEpoch)$('scan-status').textContent='Katalogsuche fehlgeschlagen; bisherigen Fortschritt behalten.'}
- finally{if(epoch===procEpoch){scanBusy=false;$('scan-items').disabled=!!scan&&scan.cursor>=scan.ids.length}}
+ finally{if(epoch===procEpoch){scanBusy=false;$('proc-load').disabled=false;$('scan-items').disabled=!!scan&&scan.cursor>=scan.ids.length}}
 };
 async function runCraft(){
  if(!craftItem)return;const epoch=++craftEpoch,item=craftItem;
@@ -127,8 +127,8 @@ $('material-load').onclick=async()=>{
  $('material-load').disabled=true;$('material-status').textContent='Materiallager wird geprüft …';
  try{const r=await accountMaterials(createApi({getKey:()=>token}),expected);if(epoch!==materialEpoch||active!==expected)return;stock=r.stock;$('material-status').textContent='Materiallager geladen: '+new Date(r.at).toLocaleString('de-DE')+' · nur Arbeitsspeicher.';runCraft()}
  catch(e){if(epoch===materialEpoch)$('material-status').textContent=e.message==='API-Key gehört nicht zum gewählten Konto.'?e.message:'Materiallager nicht abrufbar. Berechtigung inventories prüfen.'}
- finally{token='';$('material-load').disabled=false}
+ finally{token='';if(epoch===materialEpoch)$('material-load').disabled=false}
 };
-$('material-clear').onclick=()=>{materialEpoch++;stock=null;$('material-key').value='';$('material-status').textContent='Materialdaten verworfen.';runCraft()};
+$('material-clear').onclick=()=>{materialEpoch++;$('material-load').disabled=false;stock=null;$('material-key').value='';$('material-status').textContent='Materialdaten verworfen.';runCraft()};
 loadAccount();if(!publicData)refresh();
 
