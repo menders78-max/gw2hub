@@ -49,5 +49,5 @@ export async function recipesFor(request,item,stock=null){
  for(const recipe of r.records){try{if(recipe.output_item_id!==item)throw Error();ingredients(recipe);valid.push(recipe)}catch{invalid++}}
  const materials=[...new Set(valid.flatMap(recipe=>ingredients(recipe).filter(x=>x.type==='Item').map(x=>x.id)))];
  const [d,p]=await Promise.all([inspectItems(request,materials,'/v2/items'),inspectItems(request,materials,'/v2/commerce/prices')]);
- return {recipes:valid.map(recipe=>({id:recipe.id,disciplines:Array.isArray(recipe.disciplines)?recipe.disciplines:[],rating:recipe.min_rating,estimate:estimateRecipe(recipe,d.records,p.records,stock)})),total:ids.length,missing:r.failed+invalid,limited:ids.length>20,at:Date.now()};
+ return {recipes:valid.map(recipe=>({id:recipe.id,disciplines:Array.isArray(recipe.disciplines)?recipe.disciplines:[],rating:recipe.min_rating,flags:Array.isArray(recipe.flags)?recipe.flags:[],currencyIngredients:ingredients(recipe).filter(x=>x.type==='Currency'),estimate:estimateRecipe(recipe,d.records,p.records,stock)})),total:ids.length,missing:r.failed+invalid,limited:ids.length>20,at:Date.now()};
 }
