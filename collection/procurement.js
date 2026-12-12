@@ -38,7 +38,7 @@ export function coin(value){
 }
 export async function inspectItems(request,ids,endpoint){
  const records=[];let failed=0;
- // Small batches and individual fallback preserve valid records when an ID is absent.
+ // Small batches; keep unavailable/non-tradable IDs distinct from a price of zero.
  for(let i=0;i<ids.length;i+=40){
   const batch=ids.slice(i,i+40),wanted=new Set(batch);
   try{
