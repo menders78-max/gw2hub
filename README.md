@@ -56,3 +56,7 @@ Ein offizieller Vorabrelease wird ausschließlich über ein ausdrücklich freige
 ## Phase 3 – Dashboard (0.3.0-rc.1)
 
 Responsive Navigation, lokales Suchfeld für Bereiche und Charaktere, Account Control Center mit abgeleiteten Kennzahlen. `assets/dashboard.js` enthält die reinen Berechnungen. Fehlende Daten werden nicht als null Fortschritt dargestellt; ein neuer optionaler Synchronisierungsstatus ergänzt das bestehende Datenformat v1. Die Anzeige basiert auf dem letzten Abruf und ist nicht live. Persönliche Ziele, erweiterter Charaktermanager und vollständige Browser-/Mobilabnahme folgen.
+
+## Phase 3.3 – Charaktermanager (0.3.1-rc.1)
+
+`assets/characters.js` kapselt Profilkarten, Filter, Sortierung, Vergleich und lokale persönliche Planung. Spielzeit (Sekunden), Elite-Name und Ausrüstungsbelegung werden bei der nächsten Synchronisierung ergänzt. Der Ausrüstungscheck zählt ausschließlich 12 Rüstungs-/Schmuckplätze der aktiven API-Vorlage, keine Waffen, Werte oder Qualität. Rollen, Favoriten, Solo-/Gruppenbewertung, LI-Markierung und Notizen sind persönliche lokale Angaben; keine automatische Bewertung. Optionale Felder im Datenformat v1, validierter JSON-Export/Import. Filter und Vergleichsauswahl sind temporär. Browserabnahme steht aus.
