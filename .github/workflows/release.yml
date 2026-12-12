@@ -16,6 +16,7 @@ jobs:
     outputs:
       tag: ${{ steps.manifest.outputs.tag }}
       target: ${{ steps.manifest.outputs.target }}
+      notes: ${{ steps.manifest.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +33,8 @@ jobs:
           import fs from 'node:fs';
           const m=JSON.parse(fs.readFileSync('release/approved.json','utf8'));
           if (!/^v\d+\.\d+\.\d+-rc\.\d+$/.test(m.tag) || !/^[0-9a-f]{40}$/.test(m.target) || m.prerelease!==true) throw Error('Invalid release manifest');
-          fs.appendFileSync(process.env.GITHUB_OUTPUT,'tag='+m.tag+'\n'+'target='+m.target+'\n');
+          if (typeof m.notes!=='string'||!m.notes.trim()||m.notes.length>2000||/[\r\n]/.test(m.notes)) throw Error('Invalid release notes');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'tag='+m.tag+'\n'+'target='+m.target+'\n'+'notes='+m.notes+'\n');
           JS
           git merge-base --is-ancestor "$(node -p "require('./release/approved.json').target")" HEAD
       - name: Verify the exact approved application
@@ -55,6 +57,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.verify.outputs.tag }}
           RELEASE_TARGET: ${{ needs.verify.outputs.target }}
+          RELEASE_NOTES: ${{ needs.verify.outputs.notes }}
         shell: bash
         run: |
           set -euo pipefail
@@ -63,5 +66,5 @@ jobs:
             test "$existing" = "$RELEASE_TARGET"
             echo "Approved release already exists."
           else
-            gh release create "$RELEASE_TAG" --target "$RELEASE_TARGET" --prerelease --title "NightCrow GW2 Hub $RELEASE_TAG" --notes "Freigegebener Architektur-Meilenstein: modulare Web-App, API, Datenmodell v1, deutsche Spielbegriffe, Sicherungen. 20 automatisierte und 18 praktische Tests bestanden. Vorabversion auf Basis des exakt abgenommenen Commits. Produktivmigration separat prüfen."
+            gh release create "$RELEASE_TAG" --target "$RELEASE_TARGET" --prerelease --title "NightCrow GW2 Hub $RELEASE_TAG" --notes "$RELEASE_NOTES"
           fi
