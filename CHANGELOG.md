@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1-rc.1 – Entwicklungsstand
+
+- Charaktermanager mit Profilkarten, Klassen-/Elite-/Rollenfiltern, Favoriten und Sortierung.
+- Vergleich bis zu drei Charaktere; persönliche Rollen, LI-Markierung, Bewertungen und Notizen.
+- Spielzeit und Belegungscheck der aktiven Rüstungs-/Schmuckvorlage, keine automatische Build-Bewertung.
+- Datenformat v1 und bestehende Profile beibehalten, optionale Felder validiert.
+
 ## 0.3.0-rc.1 – Entwicklungsstand
 
 - NightCrow-Navigation, responsives Layout und neue Kontoübersicht.
