@@ -5,6 +5,7 @@ import {MODES,LABELS,matrixColumns,matrixRows,getHidden,modesForGroup} from './q
 import {loadPublicBook,readPublicCache,savePublicCache} from './public-catalog.js';
 import {missingSkins,parseItemIds,procurement,coin} from './procurement.js';
 import {beginScan,scanNext,accountMaterials,recipesFor} from './crafting.js';
+import {buildAdvisor} from './advisor.js';
 import {emptyPlan,normalizePlan,planKey,groupKey,progress,rankGroups,addShopping,shoppingSummary,goldBudget} from './planning.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -36,6 +37,7 @@ function updateSources(){
  page=0;render();
 }
 function render(){
+ renderAdvisor();
  const groups=rankGroups(matrixColumns((book()?.groups||[]).filter(g=>g.source===$('source').value),$('search').value,hidden),acc(),plan,{sort:$('plan-sort').value,only:$('plan-filter').value,priv:isPrivate()}),pages=Math.max(1,Math.ceil(groups.length/8));page=Math.max(0,Math.min(page,pages-1));visible=groups.slice(page*8,page*8+8);rows=matrixRows(visible);
  $('page').textContent=groups.length+' Gruppen · '+(page+1)+'/'+pages;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;$('refresh-public').disabled=loading||isPrivate();
  if(isPrivate())status(privateBook?'Persönliches Sammlungsbuch. Unbekannte Herkunft bleibt sichtbar.':'Für dieses Konto ist kein privater Import vorhanden. Öffentlicher Katalog ist ohne Import verfügbar.');
@@ -85,7 +87,7 @@ $('proc-load').onclick=async()=>{
 
 function persistPlan(next,replace=false){
  if(!active||planBroken&&!replace)return false;
- try{const valid=normalizePlan(next);localStorage.setItem(planKey(env,active),JSON.stringify(valid));plan=valid;planBroken=false;renderShopping();return true}catch{$('plan-status').textContent='Speichern fehlgeschlagen. Bisheriger Plan bleibt erhalten.';return false}
+ try{const valid=normalizePlan(next);localStorage.setItem(planKey(env,active),JSON.stringify(valid));plan=valid;planBroken=false;renderShopping();renderAdvisor();return true}catch{$('plan-status').textContent='Speichern fehlgeschlagen. Bisheriger Plan bleibt erhalten.';return false}
 }
 function renderShopping(){
  const s=shoppingSummary(plan,acc());for(const id of ['budget-save','plan-budget','plan-export'])$(id).disabled=!active||planBroken;$('plan-import').disabled=!active;
@@ -130,5 +132,31 @@ $('material-load').onclick=async()=>{
  finally{token='';if(epoch===materialEpoch)$('material-load').disabled=false}
 };
 $('material-clear').onclick=()=>{materialEpoch++;$('material-load').disabled=false;stock=null;$('material-key').value='';$('material-status').textContent='Materialdaten verworfen.';runCraft()};
+
+let recommendations=[];
+function renderAdvisor(){
+ const select=$('advisor-partner'),prior=select.value;
+ select.innerHTML='<option value="">Kein Vergleich</option>'+accounts.filter(a=>a.id!==active&&a.skins).map(a=>'<option value="'+E(a.id)+'">'+E(a.name)+'</option>').join('');
+ if(accounts.some(a=>a.id===prior&&a.id!==active&&a.skins))select.value=prior;
+ const partner=accounts.find(a=>a.id===select.value&&a.id!==active);
+ const mode=$('advisor-mode').value;
+ const groups=matrixColumns(book()?.groups||[],'',hidden);
+ recommendations=buildAdvisor(groups,acc(),plan,partner,{mode,privateBook:isPrivate(),includeSuggestions:$('advisor-suggestions').checked});
+ const date=a=>a?.skins?.at?new Date(a.skins.at).toLocaleString('de-DE'):'unbekannt';
+ const fmt=v=>v===null?'Unbekannt':coin(v);
+ $('advisor-status').textContent=!acc()?.skins?'Bitte zuerst Konto mit Garderobenfreischaltungen synchronisieren.':!book()?'Sammlungsbuch noch nicht geladen.':mode==='duo'&&!partner?'Bitte zweites synchronisiertes Konto auswählen.':mode==='budget'&&plan.budget===null?'Bitte zuerst ein Goldbudget in der Einkaufsliste speichern.':recommendations.length+' Vorschläge (maximal 20) · Kontostand '+date(acc())+(partner?' · Vergleich '+date(partner):'')+(!isPrivate()&&(publicData?.missing||publicData?.errors)?' · öffentlicher Katalog teilweise unvollständig':'')+' · '+(recommendations.length?'Nur bekannte Einträge.':'Keine passenden Ziele mit den vorhandenen Daten.');
+ $('advisor-results').innerHTML=recommendations.map((r,i)=>{
+  const price=r.estimate===null?(r.quoted?'Teilbetrag: '+fmt(r.sum)+' ('+r.quoted+'/'+r.missing.length+' Preise)':'Keine aktuellen gespeicherten Preise'):'Geschätzter Gesamtbetrag: '+fmt(r.estimate);
+  return '<article class="card"><h3>'+E(r.group.name)+'</h3><small>'+E(r.group.source)+(r.suggested?' · unbestätigt':'')+'</small><p>'+r.owned+'/'+r.total+' bekannte Skins · '+r.missing.length+' fehlen'+(r.unknown?' · '+r.unknown+' ohne Zuordnung / nicht als Skin bewertet':'')+'</p><p>'+E(price)+(r.within===true?' · im gesetzten Budget':r.within===false?' · über Budget':'')+(r.repeated?' · Gegenstandsüberschneidung prüfen':'')+'</p>'+(r.common!==null?'<p>'+r.common.length+' euch beiden fehlend'+(r.common.length?': '+E(r.common.slice(0,5).map(x=>x.name).join(', '))+(r.common.length>5?' …':''):'')+'</p>':'')+'<ul>'+r.missing.slice(0,6).map(s=>'<li>'+E(s.name)+'</li>').join('')+(r.missing.length>6?'<li>…</li>':'')+'</ul><button data-advisor-proc="'+i+'">Beschaffung prüfen</button> <button data-advisor-add="'+i+'" '+(!active||planBroken?'disabled':'')+'>Für mich vormerken</button></article>'
+ }).join('')||'<p class="muted">Keine Vorschläge für diese Auswahl.</p>';
+}
+$('advisor-mode').onchange=$('advisor-partner').onchange=$('advisor-suggestions').onchange=renderAdvisor;
+$('advisor-results').onclick=e=>{
+ const b=e.target.closest('button'),i=b?.dataset.advisorProc??b?.dataset.advisorAdd;
+ if(i==null)return;const r=recommendations[Number(i)];if(!r)return;
+ if(b.hasAttribute('data-advisor-proc'))openProc(r.group);
+ else if(b.hasAttribute('data-advisor-add')&&active&&!planBroken)persistPlan(addShopping(plan,r.missing));
+};
 loadAccount();if(!publicData)refresh();
+
 
