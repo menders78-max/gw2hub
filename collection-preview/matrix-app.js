@@ -7,6 +7,7 @@ import {missingSkins,parseItemIds,procurement,coin} from './procurement.js';
 import {beginScan,scanNext,accountMaterials,recipesFor} from './crafting.js';
 import {buildAdvisor} from './advisor.js';
 import {loadEconomy,recipeReadiness,currencyRequirements} from './economy.js';
+import {recipeGraph,expandPlan} from './advanced-crafting.js';
 import {emptyPlan,normalizePlan,planKey,groupKey,progress,rankGroups,addShopping,shoppingSummary,goldBudget} from './planning.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -24,7 +25,8 @@ $('mode-filters').onchange=e=>{const m=e.target.dataset.mode;if(!MODES.includes(
 let procGroup=null,procEpoch=0,plan=emptyPlan(),planBroken=false,procRows=[],procAt=0;
 let scan=null,scanBusy=false,stock=null,craftEpoch=0,craftItem=null,materialEpoch=0;
 let economy=null,economyEpoch=0,economyBusy=false;
-const hideDetail=()=>{$('detail').hidden=true;$('detail').replaceChildren();$('procurement').hidden=true;procGroup=null;procRows=[];procEpoch++;scan=null;scanBusy=false;craftEpoch++;materialEpoch++;stock=null;craftItem=null;$('material-key').value='';$('craft').hidden=true};
+let advancedEpoch=0,advancedGraph=null,advancedGraphRecipe=null;
+const hideDetail=()=>{$('detail').hidden=true;$('detail').replaceChildren();$('procurement').hidden=true;procGroup=null;procRows=[];procEpoch++;scan=null;scanBusy=false;craftEpoch++;advancedEpoch++;advancedGraph=null;materialEpoch++;stock=null;craftItem=null;$('material-key').value='';$('craft').hidden=true};
 function loadAccount(){
  active=$('account').value;privateBook=null;page=0;hideDetail();economy=null;economyEpoch++;economyBusy=false;$('economy-key').value='';$('economy-item').value='';$('economy-stock').replaceChildren();renderEconomy();plan=emptyPlan();planBroken=false;
  if(active)try{const raw=localStorage.getItem(planKey(env,active));if(raw)plan=normalizePlan(JSON.parse(raw))}catch{planBroken=true}
@@ -118,9 +120,11 @@ $('scan-items').onclick=async()=>{
 };
 async function runCraft(){
  if(!craftItem)return;const epoch=++craftEpoch,item=craftItem;
+ advancedEpoch++;advancedGraph=null;$('advanced-load').disabled=false;$('advanced-results').replaceChildren();$('advanced-status').textContent='';$('advanced-recipe').innerHTML='<option value="">Automatische Auswahl</option>';
  $('craft-status').textContent='Rezepte und Zutatenpreise werden geprüft …';$('craft-results').replaceChildren();
  try{
   const r=await recipesFor(createApi({getKey:()=>''}),item.id,stock??(economy?.completeStock?economy.stock:null));if(epoch!==craftEpoch)return;
+  $('advanced-recipe').innerHTML='<option value="">Automatische Auswahl</option>'+r.recipes.map(x=>'<option value="'+x.id+'">Rezept #'+x.id+'</option>').join('');
   $('craft-status').textContent=item.name+' · '+r.total+' Rezept-IDs · '+r.missing+' nicht auswertbar'+(r.limited?' · erste 20 geprüft':'')+' · '+new Date(r.at).toLocaleString('de-DE');
   $('craft-results').innerHTML='<p>Sofortkauf des Gegenstands: '+E(coin(item.sell))+'</p>'+(r.recipes.map(x=>{const a=x.estimate;return '<section class="card"><h3>Rezept #'+x.id+'</h3><p>'+E(x.disciplines.join(', '))+' · Stufe '+E(x.rating??'–')+' · ergibt '+a.output+' Stück</p><p>Alle direkten Zutaten kaufen (Schätzung): '+E(coin(a.full))+' · Zukauf nach gewähltem Bestand: '+E(coin(a.cash))+'</p>'+readinessHtml(x)+'<p class="muted">'+(a.full===null?'Keine vollständige Kostenangabe (Preis, Menge oder Sonderzutat fehlt). ':'')+(a.extra?'Zusätzliche Gildenzutaten. ':'')+'Kein automatischer Nachweis, dass das Rezept herstellbar oder günstiger ist.</p><div class="matrix-wrap"><table class="matrix"><thead><tr><th>Zutat</th><th>Benötigt</th><th>Bestand</th><th>Zukauf</th><th>Stückpreis</th></tr></thead><tbody>'+a.rows.map(y=>'<tr><td>'+E(y.name)+'</td><td>'+y.count+'</td><td>'+E(y.have??'–')+'</td><td>'+E(y.need??'–')+'</td><td>'+E(coin(y.unit))+'</td></tr>').join('')+'</tbody></table></div></section>'}).join('')||'<p>Kein auswertbares Rezept gefunden.</p>');
  }catch{if(epoch===craftEpoch)$('craft-status').textContent='Rezeptabruf fehlgeschlagen.'}
@@ -184,7 +188,24 @@ $('economy-load').onclick=async()=>{
 $('economy-clear').onclick=()=>{economyEpoch++;economyBusy=false;economy=null;$('economy-key').value='';$('economy-stock').replaceChildren();renderEconomy();if(craftItem)runCraft()};
 $('economy-budget').onclick=()=>{const n=economy?.wallet?.get(1);if(n==null||!active||planBroken||n>1e12)return;if(!confirm('Den zuletzt abgerufenen Goldbestand als persönliches Budget übernehmen?'))return;const next={...plan,budget:n};if(persistPlan(next))$('plan-budget').value=String(n/10000)};
 $('economy-find').onclick=()=>{if(!economy)return;const id=Number($('economy-item').value);if(!Number.isSafeInteger(id)||id<=0){$('economy-stock').textContent='Bitte eine gültige Gegenstands-ID eingeben.';return}const e=economy;$('economy-stock').innerHTML='<p><b>#'+id+' · '+(e.completeStock?'Übertragbarer Bestand: ':'Bekannter übertragbarer Teilbestand: ')+(e.stock.get(id)||0)+'</b></p>'+e.sources.map(([label,m])=>'<p>'+E(label)+': '+E(m===null?'unbekannt':m.get(id)||0)+'</p>').join('')};
+
+$('advanced-load').onclick=async()=>{
+ if(!craftItem)return;const item=craftItem,epoch=++advancedEpoch,amount=Number($('advanced-amount').value),recipe=$('advanced-recipe').value?Number($('advanced-recipe').value):null;
+ if(!Number.isSafeInteger(amount)||amount<1||amount>100){$('advanced-status').textContent='Bitte Menge 1–100 wählen.';return}
+ $('advanced-load').disabled=true;$('advanced-results').replaceChildren();$('advanced-status').textContent='Rezeptbaum wird geladen …';
+ try{
+  const graph=advancedGraph&&advancedGraphRecipe===recipe&&Date.now()-advancedGraph.at<3600000?advancedGraph:await recipeGraph(createApi({getKey:()=>''}),item.id,{rootRecipe:recipe,progress:(n,t)=>{if(epoch===advancedEpoch)$('advanced-status').textContent='Rezeptbaum: '+n+'/'+t+' mögliche Gegenstände geprüft …'}});
+  if(epoch!==advancedEpoch)return;advancedGraph=graph;advancedGraphRecipe=recipe;
+  const opts={amount,rootRecipe:recipe,stock:stock??(economy?.completeStock?economy.stock:null),economy};
+  const scenarios=[['Zwischenprodukte herstellen',expandPlan(graph,item.id,{...opts,strategy:'craft'})],['Zwischenprodukte kaufen',expandPlan(graph,item.id,{...opts,strategy:'buy'})]];
+  const name=id=>E(graph.names.get(id)||'Gegenstand #'+id);
+  $('advanced-status').textContent='Datenstand '+new Date(graph.at).toLocaleString('de-DE')+' · '+graph.issues.length+' Abruf-/Suchgrenzen. '+(graph.issues.length?'Ergebnis nur für erkundete Rezepte.':'Begrenzte Szenarien, keine Herstellbarkeitsgarantie.');
+  $('advanced-results').innerHTML=scenarios.map(([label,p])=>'<section class="card"><h3>'+E(label)+'</h3><p>Bekannter Gold-Zukauf: '+E(coin(p.knownGold))+' · '+(p.completeGold===null?'Gesamtkosten nicht vollständig bewertbar':'Goldschätzung für dieses Szenario: '+E(coin(p.completeGold)))+'</p><p class="muted">'+E(p.warnings.join(' · ')||'Rezept-/Berufsangaben geprüft; tatsächliche Ausführbarkeit im Spiel kontrollieren.')+'</p><details open><summary>Herstellungsreihenfolge ('+p.made.length+')</summary>'+p.made.map(x=>'<p>'+name(x.item)+' · Rezept #'+x.recipe+' · '+x.batches+' Durchläufe, '+x.output+' Stück</p>').join('')+'</details><details open><summary>Zukauf ('+p.purchases.length+')</summary>'+p.purchases.map(x=>'<p>'+name(x.id)+' × '+x.count+' · '+E(coin(x.cost))+'</p>').join('')+'</details><details><summary>Verwendeter Bestand ('+p.used.length+')</summary>'+p.used.map(x=>'<p>'+name(x.id)+' × '+x.count+'</p>').join('')+'</details>'+(p.unresolved.length?'<p>Offener Bedarf:</p>'+p.unresolved.map(x=>'<p>'+name(x.id)+' × '+x.count+'</p>').join(''):'')+(p.currencies.length?'<p>Währungsbedarf:</p>'+p.currencies.map(x=>'<p>'+E(economy?.currencyNames?.get(x.id)||'Währung #'+x.id)+' × '+x.count+' · vorhanden '+E(x.have??'unbekannt')+'</p>').join(''):'')+'</section>').join('')+(graph.issues.length?'<details><summary>Abruf-/Suchgrenzen</summary>'+graph.issues.map(x=>'<p>'+E(x)+'</p>').join('')+'</details>':'');
+ }catch{$('advanced-status').textContent='Berechnung fehlgeschlagen; bisherige Kontodaten unverändert.'}
+ finally{if(epoch===advancedEpoch)$('advanced-load').disabled=false}
+};
 loadAccount();if(!publicData)refresh();
+
 
 
 
