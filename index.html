@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0d0d10">
+<meta name="referrer" content="no-referrer">
 <title>GW2-Handbuch – inoffizielle Fanseite</title>
 <style>
 :root{color-scheme:dark;--bg:#0d0d10;--pn:#16161b;--tx:#e8e3d6;--mu:#948f84;--br:#2e2b30;--ac:#d9b45a;--rd:#dc241f;--ok:#6fbf73;--in:#0f0f13;--r-Junk:#aaa;--r-Basic:#e8e8e8;--r-Fine:#62a4da;--r-Masterwork:#3fbf2a;--r-Rare:#fcd00b;--r-Exotic:#ffa405;--r-Ascended:#fb3e8d;--r-Legendary:#a98bff}
@@ -59,6 +60,42 @@ footer::before{content:"";display:block;border-top:1px solid var(--br);margin-bo
 /* Daten: ein JSON-Objekt (S) in localStorage. Neue Tabs: Eintrag in T + Funktion in V ergänzen. */
 const API='https://api.guildwars2.com',$=s=>document.querySelector(s);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* BEGIN BACKUP HELPERS */
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const plain=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
+const safeName=k=>typeof k==='string'&&k.length>0&&k.length<=200&&!['__proto__','prototype','constructor'].includes(k)&&!own(Object.prototype,k);
+const str=x=>typeof x==='string';
+const num=x=>typeof x==='number'&&Number.isFinite(x);
+const safeId=x=>str(x)&&/^[a-zA-Z0-9_-]{1,100}$/.test(x);
+const arr=(x,f,max=20000)=>Array.isArray(x)&&x.length<=max&&x.every(f);
+const opt=(o,k,f)=>o[k]==null||f(o[k]);
+const fields=(o,keys,f)=>keys.every(k=>opt(o,k,f));
+const count=x=>Number.isSafeInteger(x)&&x>=0;
+const bounded=(x,min,max)=>num(x)&&x>=min&&x<=max;
+const safeImage=x=>str(x)&&(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x)||/^https:\/\/render\.guildwars2\.com\/[A-Za-z0-9/_.-]+$/.test(x));
+function backupData(state){
+  const copy={...state};delete copy.key;return copy;
+}
+function parseBackup(raw){
+  if(typeof raw!=='string'||raw.length>8*1024*1024)throw Error('Datei zu groß.');
+  const x=JSON.parse(raw);
+  if(!plain(x)||x.v!==1||!plain(x.chars)||!plain(x.acc)||!Array.isArray(x.maps)||!Array.isArray(x.builds)||!Array.isArray(x.log))throw Error('Unbekanntes Sicherungsformat.');
+  const validChar=c=>plain(c)&&arr(c.done,safeId)&&fields(c,['mounts','unl','build','prof','cr','lm','tn','gn','gu'],str)&&fields(c,['lvl','dt','fr','sl','ti','es'],count)&&opt(c,'wc',v=>bounded(v,0,100))&&fields(c,['eq','bt','wp'],a=>arr(a,str))&&opt(c,'wid',a=>arr(a,count))&&opt(c,'cf',a=>arr(a,z=>plain(z)&&safeName(z.discipline)&&count(z.rating)&&opt(z,'active',v=>typeof v==='boolean')))&&fields(c,['av','pic'],v=>v===''||safeImage(v));
+  if(Object.keys(x.chars).length>500||!Object.entries(x.chars).every(([k,c])=>safeName(k)&&!k.includes('|')&&validChar(c)))throw Error('Ungültige Charakterdaten.');
+  if(!arr(x.maps,m=>plain(m)&&safeId(m.id)&&str(m.n)&&str(m.r)&&[1,2,3].includes(m.p)&&str(m.a))||new Set(x.maps.map(m=>m.id)).size!==x.maps.length)throw Error('Ungültige Kartenliste.');
+  if(!arr(x.builds,b=>plain(b)&&safeId(b.id)&&['name','prof','weapons','gear','keys','notes'].every(k=>str(b[k])))||new Set(x.builds.map(b=>b.id)).size!==x.builds.length)throw Error('Ungültige Builds.');
+  if(!arr(x.log,l=>plain(l)&&num(l.t)&&str(l.m),10000)||!fields(x.acc,['gold','aa','ap','apb','raw','off','t'],num)||!opt(x.acc,'name',str))throw Error('Ungültige Kontodaten.');
+  if(!opt(x,'hist',a=>arr(a,h=>plain(h)&&num(h.t)&&fields(h,['g','a','p'],num),10000))||!opt(x,'mounts',m=>plain(m)&&arr(m.have,str)&&arr(m.miss,str))||!opt(x,'ms',a=>arr(a,str))||!opt(x,'msd',a=>arr(a,m=>plain(m)&&str(m.n)&&safeName(m.r||'Sonstige')&&count(m.h)&&count(m.t)&&m.h<=m.t&&m.t<=1000)))throw Error('Ungültige Fortschrittsdaten.');
+  if(!opt(x,'day',d=>plain(d)&&arr(d.wb,str)&&arr(d.mc,str)&&count(d.wn)&&count(d.mn)))throw Error('Ungültige Tagesdaten.');
+  const vaultKeys=['daily','weekly','special'];
+  const vaultMap=(v,f)=>plain(v)&&Object.entries(v).every(([k,z])=>vaultKeys.includes(k)&&f(z));
+  if(!opt(x,'wv',v=>vaultMap(v,z=>plain(z)&&count(z.meta_progress_current)&&count(z.meta_progress_complete)&&arr(z.objectives||[],o=>plain(o)&&str(o.title)&&count(o.progress_current)&&count(o.progress_complete)&&count(o.acclaim)&&opt(o,'claimed',v=>typeof v==='boolean'))))||!opt(x,'wvt',v=>vaultMap(v,num))||!opt(x,'wve',v=>vaultMap(v,str)))throw Error('Ungültige Magierverliesdaten.');
+  if(!opt(x,'rotAll',v=>typeof v==='boolean')||!opt(x,'sort',v=>['api','lm'].includes(v)))throw Error('Ungültige Einstellungen.');
+  const scan=o=>{if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Ungültiger Schlüssel.');scan(v)}};
+  scan(x);
+  return backupData(x);
+}
+/* END BACKUP HELPERS */
 const PR={Elementalist:'Elementarmagier',Ranger:'Waldläufer',Warrior:'Krieger',Guardian:'Wächter',Thief:'Dieb',Engineer:'Ingenieur',Necromancer:'Nekromant',Mesmer:'Mesmer',Revenant:'Widergänger'};
 const T=[['ov','Übersicht'],['rot','Rotation'],['chr','Charakter'],['map','Karten'],['bld','Builds'],['tpl','Vorlagen'],['wv','Magierverlies'],['hw','Handwerk'],['fs','Freischaltungen'],['set','Protokoll & Sync']];
 const pm=t=>t.split('\n').map(l=>l.trim()).filter(Boolean).map((l,i)=>{const a=l.split('|').map(x=>x.trim());const [r,n,p]=a.length>1?a:['Sonstige',a[0],2];return{id:'m'+Date.now()+i,r,n,p:+p||2,a:''}});
@@ -81,7 +118,11 @@ B('b1','Elementarmagier – Solo Open World','Elementarmagier','Zepter / Kriegsh
 B('b2','Waldläufer – Langbogen + Ungezähmter','Waldläufer · Ungezähmter','Langbogen (fest)',KEYS+'\nF1 Entfesseln, F2–F4 Tierfertigkeiten.','Fester Fernkampf-Build für Karten ohne Nahkampfstress.'),
 B('b3','Power-Schnelligkeits-Ungezähmter','Waldläufer · Ungezähmter','Hammer / Speer (fest)',KEYS+'\nF1 Entfesseln; Hammer 2–5 und Speer-Fertigkeiten als Burst.','Power-Variante mit Schnelligkeit für Kartenwechsel.')],log:[],acc:{},rotAll:false};
 let tab='ov',sel=null;
-const save=()=>localStorage.setItem('gw2hb',JSON.stringify(S));
+// Preserve the existing storage format; never persist the API key with account data.
+const save=()=>localStorage.setItem('gw2hb',JSON.stringify(backupData(S)));
+if(S.key){try{sessionStorage.setItem('gw2hb.sessionKey',S.key);save()}catch(e){console.warn('API-Key-Migration nicht gespeichert.')} }
+try{S.key=sessionStorage.getItem('gw2hb.sessionKey')||S.key||''}catch(e){S.key=S.key||''}
+let syncing=false;
 const lg=m=>{S.log.unshift({t:Date.now(),m});S.log=S.log.slice(0,300);save()};
 const names=()=>Object.keys(S.chars);
 const pct=c=>S.maps.length?Math.round(100*S.maps.filter(m=>S.chars[c].done.includes(m.id)).length/S.maps.length):0;
@@ -124,10 +165,10 @@ hw(){return cf()||'<div class=card>Noch keine Daten – bitte in der Übersicht 
 fs(){const m=S.mounts,n=names().filter(c=>S.chars[c].unl||S.chars[c].mounts);return `<div class=card><h3>Reittiere (Konto)</h3>${m?`<p>Freigeschaltet: ${E(m.have.join(', '))||'–'}</p><p><b>Fehlt:</b> ${E(m.miss.join(', '))||'nichts 🎉'}</p>`:'<small>Nach der Synchronisierung sichtbar.</small>'}</div>
 <div class=card><h3>Meisterschaften – noch offen</h3>${msv()}</div>
 <div class=card><h3>Eigene Notizen je Charakter</h3>${n.map(c=>`<p style="margin:6px 0"><b>${E(c)}</b><br><small>${S.chars[c].mounts?'Reittiere: '+E(S.chars[c].mounts)+'<br>':''}${S.chars[c].unl?'Fehlende Freischaltungen: '+E(S.chars[c].unl):''}</small></p>`).join('')||'<small>Keine Notizen. Du kannst sie im Tab „Rotation“ pflegen.</small>'}</div>`},
-set(){return `<div class=card><h3>API-Key</h3><small>Wird nur in diesem Browser gespeichert. Empfohlene Rechte: account, characters, progression, wallet, builds, inventories, unlocks.</small><input id=k type=password value="${E(S.key)}" placeholder="API-Key einfügen"><p><button data-sync>Speichern & synchronisieren</button> <span id=st class=mu></span></p></div>
+set(){return `<div class=card><h3>API-Key</h3><small>Wird nur für diese Browser-Sitzung gespeichert und nicht exportiert. Empfohlene Rechte: account, characters, progression, wallet, builds, inventories, unlocks.</small><input id=k type=password value="${E(S.key)}" placeholder="API-Key einfügen"><p><button data-sync>Speichern & synchronisieren</button> <button data-forgetkey>API-Key entfernen</button> <span id=st class=mu></span></p></div>
 <div class=card><h3>Charakter manuell</h3><input id=nc placeholder="Charaktername" style="width:220px"> <button data-addc>Anlegen</button></div>
 <div class=card><h3>Erfolgspunkte abgleichen</h3><small>Der Wert wird aus deinen Erfolgen berechnet und kann leicht abweichen. Trage hier den Wert aus dem Spiel ein, dann rechnet das Handbuch ab jetzt von diesem Ausgangswert aus weiter.</small><p><input id=apv type=number min=0 placeholder="Erfolgspunkte laut Spiel" style="width:220px"> <button data-apcal>Abgleichen</button></p></div>
-<div class=card><h3>Sicherung</h3><button data-exp>Exportieren (JSON)</button> <input type=file data-imp accept=.json></div>
+<div class=card><h3>Sicherung</h3><button data-exp>Exportieren (JSON, ohne API-Key)</button> <input type=file data-imp accept=.json><p class=mu>Import ersetzt die lokalen Daten nach Prüfung und Bestätigung. Alte Sicherungen können noch einen API-Key enthalten.</p></div>
 <div class="card log"><h3>Änderungsprotokoll</h3>${S.log.map(l=>`<div><small>${new Date(l.t).toLocaleString('de-DE')}</small> ${E(l.m)}</div>`).join('')||'<small>Noch keine Änderungen.</small>'}</div>`}};
 function cl(){let h='<div class=card><h3>Kartenliste aus der API</h3><small>Lädt Tyria-Karten mit deutschen Namen. Städte und Karten ohne Weltabschluss-Relevanz wählst du ab.</small><p><button data-loadmaps>Karten laden</button></p>';
 if(cand){const gr={};cand.forEach((c,i)=>(gr[c.r]=gr[c.r]||[]).push(i));
@@ -175,8 +216,9 @@ S.builds.push({id,name:b.name||(PR[o.prof]||'')+' – '+sel,prof:[PR[o.prof],ss[
 function r(){$('#nv').innerHTML=T.map(([k,l])=>`<button data-tab=${k} class="${k==tab?'on':''}">${l}</button>`).join('');$('#v').innerHTML=V[tab]()}
 function tg(c,id,v){const o=S.chars[c],m=S.maps.find(x=>x.id==id);o.done=o.done.filter(x=>x!=id);if(v)o.done.push(id);lg(`${c}: ${m.n} ${v?'abgeschlossen':'wieder geöffnet'} (jetzt ${pct(c)} %)`);r()}
 function auto(){const n=names(),k={};n.forEach(c=>k[c]=0);let z=0;[...S.maps].sort((a,b)=>b.p-a.p).forEach(m=>{const o=n.filter(c=>!S.chars[c].done.includes(m.id)).sort((a,b)=>k[a]-k[b]||wcp(b)-wcp(a));m.a=o[0]||'';if(o[0]){k[o[0]]++;z++}});lg(`Karten automatisch verteilt (${z} offene)`);r()}
-async function g(p,auth=1,n=0){const x=await fetch(API+p+(p.includes('?')?'&':'?')+'lang=de'+(auth?'&access_token='+S.key:''));if(!x.ok){if(n<2&&(x.status==429||x.status>=500)){await new Promise(r=>setTimeout(r,1200*(n+1)));return g(p,auth,n+1)}throw new Error(p.split('?')[0]+' → '+x.status)}return x.json()}
-async function sync(){const msg=m=>[$('#st'),$('#gs')].forEach(x=>x&&(x.textContent=m)),er=[],old={...S.acc},t=f=>f().catch(e=>er.push(e.message));msg('Synchronisiere …');let dap=0,dok=0,aok=0;
+async function g(p,auth=1,n=0){const url=new URL(API+p);url.searchParams.set('lang','de');if(auth)url.searchParams.set('access_token',S.key);let x;try{x=await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'})}catch(e){throw Error('API-Netzwerkfehler')}if(!x.ok){if(n<2&&(x.status==429||x.status>=500)){await new Promise(r=>setTimeout(r,1200*(n+1)));return g(p,auth,n+1)}throw new Error(p.split('?')[0]+' → '+x.status)}return x.json()}
+async function sync(){if(syncing)return;syncing=true;try{await syncImpl()}finally{syncing=false}}
+async function syncImpl(){const msg=m=>[$('#st'),$('#gs')].forEach(x=>x&&(x.textContent=m)),er=[],old={...S.acc},t=f=>f().catch(e=>er.push(e.message));msg('Synchronisiere …');let dap=0,dok=0,aok=0;
 await Promise.all([
 t(async()=>{const cs=await g('/v2/characters?ids=all');cs.forEach(c=>{let o=S.chars[c.name];if(!o){o=S.chars[c.name]={done:[],mounts:'',unl:'',build:''};lg('Charakter neu: '+c.name)}o.prof=c.profession;o.lvl=c.level;o.cr=c.created;o.dt=c.deaths;o.lm=c.last_modified;o.ti=c.title;o.gu=c.guild});
 await Promise.all(cs.map(c=>{const e=encodeURIComponent(c.name),o=S.chars[c.name],u=p=>`/v2/characters/${e}/${p}`;return Promise.all([
@@ -218,9 +260,10 @@ else if(d.delmap!=null){lg('Karte entfernt: '+S.maps.splice(+d.delmap,1)[0].n);r
 else if('addmaps' in d){const a=pm($('#bm').value);S.maps.push(...a);lg(a.length+' Karten hinzugefügt');r()}
 else if('addb' in d){S.builds.push(B('b'+Date.now(),'Neuer Build','','','',''));lg('Build angelegt');r()}
 else if(d.delb!=null){lg('Build gelöscht: '+S.builds.splice(+d.delb,1)[0].name);r()}
-else if('addc' in d){const n=$('#nc').value.trim();if(n&&!S.chars[n]){S.chars[n]={done:[],mounts:'',unl:'',build:'',prof:''};lg('Charakter angelegt: '+n);r()}}
-else if('sync' in d){S.key=$('#k').value.trim();save();sync()}
-else if('exp' in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='gw2-handbuch-'+new Date().toISOString().slice(0,10)+'.json';a.click()}});
+else if('addc' in d){const n=$('#nc').value.trim();if(safeName(n)&&!n.includes('|')&&!S.chars[n]){S.chars[n]={done:[],mounts:'',unl:'',build:'',prof:''};lg('Charakter angelegt: '+n);r()}}
+else if('sync' in d){if(syncing)return;S.key=$('#k').value.trim();try{sessionStorage.setItem('gw2hb.sessionKey',S.key)}catch(e){}save();if(S.key)sync();else alert('Bitte einen API-Key eintragen.')}
+else if('forgetkey' in d){if(syncing)return;S.key='';try{sessionStorage.removeItem('gw2hb.sessionKey')}catch(e){}save();r()}
+else if('exp' in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(backupData(S),null,1)],{type:'application/json'}));a.download='gw2-handbuch-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=t.type=='checkbox'?t.checked:t.value;
 if('sel' in d){sel=v;r()}
 else if(d.cr!=null){document.querySelectorAll('[data-g="'+d.cr+'"]').forEach(x=>{x.checked=v;cand[x.dataset.cm].on=v})}
@@ -236,7 +279,7 @@ else if(d.x){const[c,id]=d.x.split('|');tg(c,id,v)}
 else if(d.c){const o=S.chars[d.c];o[d.f]=d.f=='wc'?(v===''?null:Math.min(100,Math.max(0,+v))):v;lg(`${d.c}: ${d.f=='build'?'Build → '+(bd(v)||{name:'–'}).name:d.f=='wc'?'Weltabschluss '+(o.wc==null?'wird berechnet':o.wc+' %'):d.f=='mounts'?'Reittiernotiz geändert':'Freischaltungsnotiz geändert'}`);if(d.f!='mounts'&&d.f!='unl')r()}
 else if(d.m!=null){const m=S.maps[d.m];m[d.f]=d.f=='p'?+v:v;lg(`Karte ${m.n}: ${d.f=='p'?'Priorität '+'★'.repeat(+v):'Zuteilung '+(v||'–')}`);r()}
 else if(d.b!=null){S.builds[d.b][d.f]=v;lg(`Build „${S.builds[d.b].name}“: ${d.f} geändert`)}
-else if('imp' in d&&t.files[0]){t.files[0].text().then(x=>{S=JSON.parse(x);lg('Sicherung importiert');r()}).catch(()=>alert('Datei ungültig.'))}});
+else if('imp' in d&&t.files[0]){const f=t.files[0];t.value='';if(syncing){alert('Bitte laufende Synchronisierung abschließen.');return}if(f.size>8*1024*1024){alert('Datei zu groß.');return}f.text().then(x=>{const next=parseBackup(x);if(syncing||!confirm('Lokale Daten durch die geprüfte Sicherung ersetzen? Bitte vorher exportieren.'))return;next.key=S.key;const previous=S;S=next;try{lg('Sicherung importiert')}catch(e){S=previous;throw Error('Speichern fehlgeschlagen.')}sel=null;tab='ov';Object.keys(D).forEach(k=>delete D[k]);r()}).catch(e=>alert('Import nicht abgeschlossen: '+e.message))}});
 r();
 if(S.key&&(!S.acc.t||Date.now()-S.acc.t>3e5))sync();
 </script></body></html>

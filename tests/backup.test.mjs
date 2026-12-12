@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const helpers=script.split('/* BEGIN BACKUP HELPERS */')[1].split('/* END BACKUP HELPERS */')[0];
+const context=vm.createContext({});
+vm.runInContext(helpers+';globalThis.parse=parseBackup;globalThis.exportData=backupData;',context);
+const fixture=()=>({v:1,key:'DUMMY-KEY',chars:{'Test Character':{done:['a1'],mounts:'Notiz',unl:'',build:'b1',wc:50}},maps:[{id:'a1',n:'Testkarte',r:'Tyria',p:2,a:'Test Character'}],builds:[{id:'b1',name:'Test',prof:'',weapons:'',gear:'',keys:'',notes:''}],log:[],acc:{gold:123,aa:12},rotAll:false});
+test('Complete application parses as JavaScript',()=>{assert.doesNotThrow(()=>new vm.Script(script))});
+test('Backup excludes key and retains source state',()=>{const f=fixture();assert.equal(context.exportData(f).key,undefined);assert.equal(f.key,'DUMMY-KEY')});
+test('Legacy backups are accepted without importing credentials',()=>{const f=fixture();const expected={...f};delete expected.key;assert.deepEqual(JSON.parse(JSON.stringify(context.parse(JSON.stringify(f)))),expected)});
+test('Invalid JSON and unknown version rejected',()=>{assert.throws(()=>context.parse('{'));assert.throws(()=>context.parse(JSON.stringify({...fixture(),v:2})))});
+test('Invalid numeric fields and attribute injection rejected',()=>{for(const modify of [f=>f.acc.aa='<img src=x>',f=>f.maps[0].id='" onclick="bad',f=>f.maps[0].p=99,f=>f.chars['Test Character'].done=null,f=>f.chars['Test Character'].pic='https://untrusted.invalid/a.png']){const f=fixture();modify(f);assert.throws(()=>context.parse(JSON.stringify(f)))}});
+test('Prototype keys and duplicate maps rejected',()=>{assert.throws(()=>context.parse(JSON.stringify(fixture()).replace('"chars":{','"chars":{"__proto__":{},')));const f=fixture();f.maps.push(f.maps[0]);assert.throws(()=>context.parse(JSON.stringify(f)))});
+test('Oversized import rejected',()=>assert.throws(()=>context.parse(' '.repeat(8*1024*1024+1))));
