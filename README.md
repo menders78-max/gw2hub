@@ -14,13 +14,13 @@ Inoffizielles Guild-Wars-2-Fanprojekt mit Kontoübersicht, Charakterverwaltung, 
 
 Die Web-App ist statisch und benötigt keinen eigenen Server. Kontodaten und persönliche Notizen bleiben im Browser. API-Keys werden nach der Migration nur im sessionStorage des Tabs gehalten und nicht in neuen JSON-Exporten gespeichert. Vorhandene ältere Sicherungen können Schlüssel enthalten: nicht weitergeben; bei Verdacht auf Offenlegung auf der ArenaNet-Kontoseite widerrufen.
 
-Die GW2-API unterstützt derzeit keine CORS-Preflight-Anfragen für Authorization-Header; daher bleibt der URL-Parameter für direkte HTTPS-Abfragen notwendig. Der Schlüssel ist dadurch nicht vor Zugriff durch lokale Browser-Werkzeuge oder andere Skripte desselben Origins geschützt. Beide bisherigen Pages-Pfade teilen sich denselben Origin und weiterhin den bisherigen LocalStorage-Schlüssel `gw2hb`. Die alte Handbuchversion muss vor einer endgültigen Sicherheitsfreigabe ebenfalls angepasst werden.
+Die GW2-API unterstützt derzeit keine CORS-Preflight-Anfragen für Authorization-Header; daher bleibt der URL-Parameter für direkte HTTPS-Abfragen notwendig. Der Schlüssel ist dadurch nicht vor Zugriff durch lokale Browser-Werkzeuge oder andere Skripte desselben Origins geschützt. Beide bisherigen Pages-Pfade teilen sich denselben Origin und weiterhin den bisherigen LocalStorage-Schlüssel `gw2hb`. Beide produktiven Web-Adressen wurden mit dem Sicherheitsstand synchronisiert. Die Vorschau verwendet eigene Speicherschlüssel, aber denselben Origin.
 
 ## Tests
 
 `node --test tests/*.test.mjs`
 
-Automatische Tests prüfen JavaScript-Syntax sowie Sicherungsformat und Schlüsselentfernung. Vor Freigabe zusätzlich Browserprüfung mit Testkonto: Synchronisation, alle Tabs, Import/Export, alte Sicherung, ungültige Sicherung, Abbruch, Tab-Neustart, mobile Darstellung. Keine echten API-Keys in Testdaten oder Git.
+Automatische Tests prüfen Module, HTML-Einstieg, API-Aufrufe mit simuliertem Fetch, Datenmigration, getrennte Speicherschlüssel, deutsche Bezeichnungen und Sicherungsformat. Vor Freigabe zusätzlich Browserprüfung mit Testkonto: Synchronisation, alle Tabs, Import/Export, alte Sicherung, ungültige Sicherung, Abbruch, Tab-Neustart, mobile Darstellung. Keine echten API-Keys in Testdaten oder Git.
 
 ## Roadmap
 
@@ -32,3 +32,17 @@ Automatische Tests prüfen JavaScript-Syntax sowie Sicherungsformat und Schlüss
 6. Weitere Features (Wirtschaft, Eventplanung, lokale KI) erst nach stabilem Datenmodell.
 
 Dieses Projekt ist nicht mit ArenaNet oder NCSOFT verbunden.
+
+## Architektur (Phase 2, 0.2.0-rc.1)
+
+- `index.html`: Einstieg und Navigation.
+- `assets/style.css`: zentrale Styles; einzelne dynamische Inline-Stile bleiben vorerst erhalten.
+- `assets/app.js`: bestehende Oberfläche, Synchronisation und Ereignissteuerung.
+- `assets/api.js`: zentraler HTTP-Zugriff auf die GW2-API; keine echten Schlüssel in Tests.
+- `assets/backup.js`: Importvalidierung und Export ohne Schlüssel.
+- `assets/model.js`: Datenformat v1, Standarddaten und Browser-Speicherung, inklusive Migration.
+- `assets/localization.js`: zentrale Zuordnung deutscher Spielbegriffe und Beherrschungsstufen.
+- `assets/version.js`: sichtbare Anwendungsfassung, synchron mit package.json.
+- `tests/`: automatisierte Tests ohne externe Pakete.
+
+Browserbetrieb: statisch über HTTPS oder einen lokalen HTTP-Server; ES-Module nicht direkt per file:// öffnen. Keine Backend-Abhängigkeit, kein Build-Schritt. Datenformat v1 und produktive Storage-Schlüssel unverändert. Desktop-Datenaustausch ist noch nicht implementiert.
