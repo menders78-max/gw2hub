@@ -1,12 +1,20 @@
 import {createApi} from '../assets/api.js';
 import {empty,loadState,saveState,normalizeState,syncAccount,loadCatalog,rowsFor,statsFor} from './engine.js';
 import {WT,SL} from '../assets/localization.js';
+import {normalizeImport,storeKey} from './sets.js';
+import {MODES,LABELS,collapseSkins,skinModeIndex,visibleSkin,getHidden} from './qol.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const keyName='nightcrow.collection.'+(document.documentElement.dataset.environment==='preview'?'preview':'production')+'.v1';
 let state=empty(),storageError=false;
 try{state=loadState(localStorage,keyName)}catch{storageError=true;$('sync-status').textContent='Lokaler Speicher konnte nicht gelesen werden. Keine automatische Überschreibung; zuerst eine gültige Sicherung importieren.'}
 let active=state.accounts[0]?.id||'',busy=false,loading=false,page=0;
+const env=document.documentElement.dataset.environment==='preview'?'preview':'production',modeKey='nightcrow.collection.modes.'+env;
+let hiddenModes=getHidden(localStorage,modeKey),modeIndex=new Map();
+function refreshModes(){try{const raw=active&&localStorage.getItem(storeKey(env,active));modeIndex=skinModeIndex(raw?normalizeImport(JSON.parse(raw)):null)}catch{modeIndex=new Map()}}
+$('mode-filters').innerHTML=MODES.map(m=>'<label><input type="checkbox" data-mode="'+m+'" '+(hiddenModes.includes(m)?'':'checked')+'> '+LABELS[m]+'</label>').join('');
+$('mode-filters').onchange=e=>{const m=e.target.dataset.mode;if(!MODES.includes(m))return;hiddenModes=hiddenModes.filter(x=>x!==m);if(!e.target.checked)hiddenModes.push(m);try{localStorage.setItem(modeKey,JSON.stringify(hiddenModes))}catch{}page=0;renderItems()};
+$('collapse').onchange=()=>{page=0;renderItems()};
 const catalogs={skins:null,dyes:null},failed=new Map();
 const account=()=>state.accounts.find(a=>a.id===active);
 const fmt=t=>t?new Date(t).toLocaleString('de-DE'):'noch nicht abgerufen';
@@ -38,15 +46,16 @@ function updateTypes(){
   $('weight').disabled=cat()!=='armor';
 }
 function renderItems(){
-  const c=catalogs[kind()],list=rowsFor(c,account(),{kind:kind(),category:cat(),weight:cat()==='armor'?$('weight').value:'',subtype:$('subtype').value,status:$('filter').value,query:$('query').value});
+  const c=catalogs[kind()],raw=rowsFor(c,account(),{kind:kind(),category:cat(),weight:cat()==='armor'?$('weight').value:'',subtype:$('subtype').value,query:$('query').value}).filter(x=>x.kind!=='skins'||visibleSkin(x,modeIndex,hiddenModes));
+  const list=collapseSkins(raw,$('collapse').checked).filter(x=>!$('filter').value||x.variants.some(v=>v.status===$('filter').value));
   const pages=Math.max(1,Math.ceil(list.length/60));page=Math.max(0,Math.min(page,pages-1));
   $('items').innerHTML=list.slice(page*60,(page+1)*60).map(x=>{
     const picture=x.icon?'<img loading="lazy" src="'+E(x.icon)+'" alt="">':x.rgb?'<span class="swatch" style="background:rgb('+x.rgb.join(',')+')" aria-hidden="true"></span>':'';
-    return '<article class="item">'+picture+'<div><strong>'+E(x.name)+'</strong><br><small>'+E([weights[x.weight]||'',typeName(x.subtype)].filter(Boolean).join(' · '))+' · ID '+x.id+'</small><br><small class="'+x.status+'">'+({owned:'Freigeschaltet',missing:'Fehlt laut letztem Abruf',unknown:'Unbekannt'}[x.status])+'</small></div></article>';
+    return '<article class="item">'+picture+'<div><strong>'+E(x.name)+'</strong><br><small>'+E([weights[x.weight]||'',typeName(x.subtype)].filter(Boolean).join(' · '))+' · ID '+x.id+'</small><br><small class="'+x.status+'">'+({owned:'Freigeschaltet',missing:'Fehlt laut letztem Abruf',unknown:'Unbekannt',mixed:'Unterschiedlicher Freischaltungsstatus'}[x.status])+'</small>'+(x.variants.length>1?'<details><summary>'+x.variants.length+' IDs anzeigen</summary>'+x.variants.map(v=>'<small>#'+v.id+' · '+({owned:'Freigeschaltet',missing:'Fehlt',unknown:'Unbekannt'}[v.status])+'</small><br>').join('')+'</details>':'')+'</div></article>';
   }).join('')||'<p class="muted">'+(c?'Keine passenden Einträge.':'Bitte Katalog laden.')+'</p>';
-  $('page').textContent=list.length+' Treffer · Seite '+(page+1)+'/'+pages;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;
+  $('page').textContent=list.length+' Anzeigegruppen ('+raw.length+' passende IDs vor Statusfilter) · Seite '+(page+1)+'/'+pages;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;
 }
-function render(){renderAccounts();renderMetrics();updateTypes();renderItems();buttons()}
+function render(){refreshModes();renderAccounts();renderMetrics();updateTypes();renderItems();buttons()}
 $('sync').onclick=async()=>{
   if(busy||storageError)return;let token=$('key').value.trim();$('key').value='';
   if(!token){$('sync-status').textContent='Bitte einen API-Key eingeben.';return}
