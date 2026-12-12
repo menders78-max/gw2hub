@@ -68,3 +68,7 @@ Die Matrix startet ohne Datei und ohne API-Key. Sie lädt den öffentlichen Skin
 ## Collection Alpha 5 – Beschaffungsplaner
 
 Je Set in der Matrix: fehlende Skin-IDs (Gaststatus unbekannt), deutsche Wiki-Suche, explizite Gegenstands-IDs aus API-Erfolgen oder optional manuell, validierte Zuordnung über default_skin bzw. details.skins und öffentliche Handelspostenpreise. Keine vollständige Rückwärtssuche, keine Kostenannahme für nicht handelbare Gegenstände. Gemeinsamer öffentlicher Sitzungscache für vollständige Kataloge; keine Schlüssel und Kontodaten im Cache. API-Dokumentation: https://wiki.guildwars2.com/wiki/API:2/items und https://wiki.guildwars2.com/wiki/API:2/commerce/prices.
+
+## Collection Alpha 6 – Sammlungsplanung
+
+Fortschrittsfilter und Sortierung über die aktuell geladene Kategorie (keine Garantie vollständiger Sets); Favoriten, deduplizierte Einkaufsliste, optionales Goldbudget und ausgewählte Preis-Momentaufnahmen je Konto und Umgebung lokal. Unbekannte oder nicht zugeordnete Teile zählen nicht als fehlend; Fast-vollständig nur bei 1–3 bekannten fehlenden Einträgen ohne unbekannte. Preis-Zwischensumme ist keine vollständige Kostenprognose. Separate JSON-Sicherung an Konto-ID gebunden. Keine privaten Daten im Repository.
