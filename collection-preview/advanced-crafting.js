@@ -5,7 +5,7 @@ import {recipeReadiness} from './economy.js';
 const pos=n=>Number.isSafeInteger(n)&&n>0;
 const qty=n=>Number.isSafeInteger(n)&&n>=0;
 const add=(m,k,n)=>{const v=(m.get(k)||0)+n;if(!qty(v))throw Error('Mengenlimit');m.set(k,v)};
-export async function recipeGraph(request,root,{maxItems=45,maxDepth=5,maxRecipes=5,progress=()=>{}}={}){
+export async function recipeGraph(request,root,{maxItems=45,maxDepth=5,maxRecipes=5,rootRecipe=null,progress=()=>{}}={}){
  if(!pos(root))throw Error('Gegenstands-ID ungültig');
  const queue=[{id:root,depth:0}],seen=new Set(),recipes=new Map(),issues=[];
  while(queue.length&&seen.size<maxItems){
@@ -16,7 +16,8 @@ export async function recipeGraph(request,root,{maxItems=45,maxDepth=5,maxRecipe
    if(!Array.isArray(ids)||!ids.every(pos))throw Error();
    const unique=[...new Set(ids)].sort((a,b)=>a-b);
    if(unique.length>maxRecipes)issues.push('Rezeptlimit bei #'+node.id);
-   const r=await inspectItems(request,unique.slice(0,maxRecipes),'/v2/recipes');
+   const selected=unique.slice(0,maxRecipes);if(node.id===root&&rootRecipe!==null&&unique.includes(rootRecipe)&&!selected.includes(rootRecipe))selected.push(rootRecipe);
+   const r=await inspectItems(request,selected,'/v2/recipes');
    if(r.failed)issues.push('Rezeptdetails fehlen bei #'+node.id);
    const valid=[];
    for(const x of r.records){try{if(!pos(x.id)||x.output_item_id!==node.id)throw Error();const ins=ingredients(x);valid.push(x);for(const y of ins)if(y.type==='Item'&&!seen.has(y.id))queue.push({id:y.id,depth:node.depth+1})}catch{issues.push('Rezept nicht auswertbar bei #'+node.id)}}
@@ -60,6 +61,7 @@ export function expandPlan(graph,root,{amount=1,stock=null,economy=null,strategy
  requireItem(root,amount,[],true);
  const purchases=[...buy].map(([id,count])=>{const p=graph.prices.get(id)?.sells;return {id,count,unit:p.unit_price,cost:p.unit_price*count}});
  const total=purchases.reduce((n,x)=>n+x.cost,0);
+ if(!qty(total))warnings.add('Preis-/Mengenlimit');
  const currencies=[...currency].map(([id,count])=>{const have=economy?.wallet?.get(id)??null;return {id,count,have,covered:have===null?null:have>=count}});
  if(currencies.some(x=>x.covered!==true))warnings.add('Währungsbedarf nicht bestätigt');
  if(currencies.length)warnings.add('Währungen nicht in Gold bewertet');

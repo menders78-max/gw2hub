@@ -25,7 +25,7 @@ $('mode-filters').onchange=e=>{const m=e.target.dataset.mode;if(!MODES.includes(
 let procGroup=null,procEpoch=0,plan=emptyPlan(),planBroken=false,procRows=[],procAt=0;
 let scan=null,scanBusy=false,stock=null,craftEpoch=0,craftItem=null,materialEpoch=0;
 let economy=null,economyEpoch=0,economyBusy=false;
-let advancedEpoch=0,advancedGraph=null;
+let advancedEpoch=0,advancedGraph=null,advancedGraphRecipe=null;
 const hideDetail=()=>{$('detail').hidden=true;$('detail').replaceChildren();$('procurement').hidden=true;procGroup=null;procRows=[];procEpoch++;scan=null;scanBusy=false;craftEpoch++;advancedEpoch++;advancedGraph=null;materialEpoch++;stock=null;craftItem=null;$('material-key').value='';$('craft').hidden=true};
 function loadAccount(){
  active=$('account').value;privateBook=null;page=0;hideDetail();economy=null;economyEpoch++;economyBusy=false;$('economy-key').value='';$('economy-item').value='';$('economy-stock').replaceChildren();renderEconomy();plan=emptyPlan();planBroken=false;
@@ -194,8 +194,8 @@ $('advanced-load').onclick=async()=>{
  if(!Number.isSafeInteger(amount)||amount<1||amount>100){$('advanced-status').textContent='Bitte Menge 1–100 wählen.';return}
  $('advanced-load').disabled=true;$('advanced-results').replaceChildren();$('advanced-status').textContent='Rezeptbaum wird geladen …';
  try{
-  const graph=advancedGraph||await recipeGraph(createApi({getKey:()=>''}),item.id,{progress:(n,t)=>{if(epoch===advancedEpoch)$('advanced-status').textContent='Rezeptbaum: '+n+'/'+t+' mögliche Gegenstände geprüft …'}});
-  if(epoch!==advancedEpoch)return;advancedGraph=graph;
+  const graph=advancedGraph&&advancedGraphRecipe===recipe&&Date.now()-advancedGraph.at<3600000?advancedGraph:await recipeGraph(createApi({getKey:()=>''}),item.id,{rootRecipe:recipe,progress:(n,t)=>{if(epoch===advancedEpoch)$('advanced-status').textContent='Rezeptbaum: '+n+'/'+t+' mögliche Gegenstände geprüft …'}});
+  if(epoch!==advancedEpoch)return;advancedGraph=graph;advancedGraphRecipe=recipe;
   const opts={amount,rootRecipe:recipe,stock:stock??(economy?.completeStock?economy.stock:null),economy};
   const scenarios=[['Zwischenprodukte herstellen',expandPlan(graph,item.id,{...opts,strategy:'craft'})],['Zwischenprodukte kaufen',expandPlan(graph,item.id,{...opts,strategy:'buy'})]];
   const name=id=>E(graph.names.get(id)||'Gegenstand #'+id);
