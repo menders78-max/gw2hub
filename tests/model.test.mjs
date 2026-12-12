@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createStorage,defaultState,SCHEMA_VERSION} from '../assets/model.js';
+const memory=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
+test('Default state retains schema version and starter data',()=>{const s=defaultState();assert.equal(s.v,SCHEMA_VERSION);assert.equal(s.builds.length,3);assert.ok(s.maps.length)});
+test('Legacy key migrates to session storage without losing character data',()=>{const local=memory(),session=memory(),s=defaultState();s.key='dummy';s.chars.Marco={done:[],mounts:'Test'};local.setItem('gw2hb',JSON.stringify(s));const store=createStorage(local,session);const loaded=store.load();assert.equal(loaded.key,'dummy');assert.equal(loaded.chars.Marco.mounts,'Test');assert.equal(JSON.parse(local.getItem('gw2hb')).key,undefined);assert.equal(session.getItem('gw2hb.sessionKey'),'dummy')});
+test('Preview data and token are independent of production',()=>{const local=memory(),session=memory();const prod=createStorage(local,session),preview=createStorage(local,session,{preview:true});const s=prod.load();s.chars.Marco={done:[]};prod.save(s);prod.setKey('prod');assert.equal(preview.load().key,'');assert.equal(preview.load().chars.Marco,undefined);preview.setKey('test');preview.save(preview.load());assert.equal(prod.load().key,'prod');assert.ok(prod.load().chars.Marco);assert.equal(preview.load().key,'test');preview.setKey('');assert.equal(preview.load().key,'');assert.equal(prod.load().key,'prod')});
