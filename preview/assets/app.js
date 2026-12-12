@@ -3,6 +3,7 @@ import {PR,WT,SL,GR,CD,RC,GN,RG,mountName,masteryRows} from './localization.js';
 import {createStorage,pm,B} from './model.js';
 import {createApi} from './api.js';
 import {APP_VERSION} from './version.js';
+import {equipmentSummary,renderManager,renderPlanner,renderEquipmentCheck,plannerValue} from './characters.js';
 import {NAV_GROUPS,accountMetrics,searchHub,syncSummary} from './dashboard.js';
 
 /* Daten: ein JSON-Objekt (S) in localStorage. Neue Tabs: Eintrag in T + Funktion in V ergänzen. */
@@ -15,7 +16,7 @@ const storage=createStorage(localStorage,sessionStorage,{preview:document.docume
 let S=storage.load();
 const g=createApi({getKey:()=>S.key});
 $('#app-version').textContent=APP_VERSION;
-let tab='ov',sel=null;
+let tab='ov',sel=null,profileOpen=false,cmFilters={},cmCompare=[];
 const save=()=>storage.save(S);
 let syncing=false;
 const lg=m=>{S.log.unshift({t:Date.now(),m});S.log=S.log.slice(0,300);save()};
@@ -59,13 +60,15 @@ return `<select data-sel>${n.map(c=>`<option ${c==sel?'selected':''}>${E(c)}</op
 map(){const n=names();return `<button data-auto>Offene Karten automatisch verteilen</button> <small>(gleichmäßig auf Charaktere, bei denen die Karte noch offen ist)</small><div class=wrap><table><tr><th>Karte<th>Prio<th>Zuteilung${n.map(c=>`<th class=v title="${E(c)}">${E(c.slice(0,9))}`).join('')}<th></tr>`+S.maps.map((m,i)=>{const all=n.length&&n.every(c=>S.chars[c].done.includes(m.id));return `<tr class="${all?'dn':''}"><td>${E(m.n)}<br><small>${E(m.r)}${all?' · überall erledigt':''}</small><td><select data-m=${i} data-f=p>${[1,2,3].map(x=>`<option value=${x} ${x==m.p?'selected':''}>${'★'.repeat(x)}</option>`).join('')}</select><td><select data-m=${i} data-f=a><option value="">–</option>${n.map(c=>`<option ${c==m.a?'selected':''}>${E(c)}</option>`).join('')}</select>${n.map(c=>`<td><input type=checkbox data-x="${E(c)}|${m.id}" ${S.chars[c].done.includes(m.id)?'checked':''}>`).join('')}<td><button data-delmap=${i} title="Karte entfernen">✕</button>`}).join('')+`</table></div>${cl()}<div class=card><h3>Karten hinzufügen</h3><small>Eine pro Zeile: „Region|Name|Prio 1–3“ oder nur der Name.</small><textarea id=bm placeholder="Path of Fire|Vabbi|2"></textarea><button data-addmaps>Hinzufügen</button></div>`},
 bld(){return S.builds.map((b,i)=>{const u=names().filter(c=>S.chars[c].build===b.id);return `<div class=card><input class=t data-b=${i} data-f=name value="${E(b.name)}"><div class=g2>${[['prof','Beruf / Spezialisierung'],['weapons','Feste Waffen'],['gear','Ausrüstung, Runen, Sigille']].map(([f,l])=>`<label>${l}<input data-b=${i} data-f=${f} value="${E(b[f])}"></label>`).join('')}</div><label>Tasten & Fertigkeiten<textarea data-b=${i} data-f=keys>${E(b.keys)}</textarea></label><label>Notizen<textarea data-b=${i} data-f=notes>${E(b.notes)}</textarea></label><small>Genutzt von: ${u.map(E).join(', ')||'–'}</small> <button data-delb=${i}>Löschen</button></div>`}).join('')+`<button data-addb>+ Neuer Build</button>`},
 tpl(){const n=names(),m=S.mounts;return (n.length?`<div class=wrap><table><tr><th>Charakter<th>Build (Handbuch)<th>Waffen<th>Ausrüstungsvorlagen<th>Buildvorlagen</tr>`+n.map(c=>{const o=S.chars[c],b=bd(o.build);return `<tr><td>${E(c)}<br><small>${PR[o.prof]||''}</small><td style="text-align:left">${b?E(b.name):'–'}<td style="text-align:left">${b?E(b.weapons):'–'}<td style="text-align:left">${E((o.eq||[]).join(', '))||'–'}<td style="text-align:left">${E((o.bt||[]).join(', '))||'–'}`}).join('')+`</table></div>`:emp)},
-chr(){const n=names();if(!n.length)return emp;if(!n.includes(sel))sel=n[0];const d=D[sel],h=`<select data-sel>${n.map(c=>`<option ${c==sel?'selected':''}>${E(c)}</option>`).join('')}</select> <button data-rl>Neu laden</button> <br><small>Porträts liefert die API nicht: Angezeigt wird das Berufs- bzw. Elite-Icon (nach „Jetzt aktualisieren“) oder dein eigenes Bild.</small> <label style="display:inline;color:var(--tx)">Eigenes Bild <input type=file accept="image/*" data-pic style="width:auto;display:inline"></label> <button data-picx>Bild entfernen</button>`;
-if(!S.key)return h+'<div class=card>Bitte zuerst den API-Key eintragen.</div>';
-if(!d){ld(sel).then(r);return h+'<p class=mu>Lade …</p>'}
-if(!d.ok)return h+'<p class=mu>Lade …</p>';
+chr(){return renderManager(S,cmFilters,cmCompare,profileOpen&&names().includes(sel),sel)+(profileOpen&&names().includes(sel)?this.characterDetail():'')},
+characterDetail(){const n=names();if(!n.length)return emp;if(!n.includes(sel))sel=n[0];const d=D[sel],h=`<select data-sel>${n.map(c=>`<option ${c==sel?'selected':''}>${E(c)}</option>`).join('')}</select> <button data-rl>Neu laden</button> <br><small>Porträts liefert die API nicht: Angezeigt wird das Berufs- bzw. Elite-Icon (nach „Jetzt aktualisieren“) oder dein eigenes Bild.</small> <label style="display:inline;color:var(--tx)">Eigenes Bild <input type=file accept="image/*" data-pic style="width:auto;display:inline"></label> <button data-picx>Bild entfernen</button>`;
+const personal=renderPlanner(sel,S.chars[sel])+renderEquipmentCheck(S.chars[sel]);
+if(!S.key)return h+personal+'<div class=card>Für Live-Profildetails bitte zuerst den API-Key eintragen.</div>';
+if(!d){ld(sel).then(r).catch(()=>{if(D[sel]){D[sel].ok=1;D[sel].er=['Profildetails nicht vollständig geladen'];r()}});return h+personal+'<p class=mu>Lade …</p>'}
+if(!d.ok)return h+personal+'<p class=mu>Lade …</p>';
 const c=d.core||{},eq=d.eq||[],bt=d.bt||[],et=d.et??Math.max(0,eq.findIndex(x=>x.is_active)),bi=d.bi??Math.max(0,bt.findIndex(x=>x.is_active)),Q=eq[et],W=bt[bi],b=(W&&W.build)||{},k=b.skills||{};
 const op=(a,i,f)=>a.map((x,j)=>`<option value=${j} ${j==i?'selected':''}>${E(f(x))}${x.is_active?' (aktiv)':''}</option>`).join('');
-return h+`<div class=card>${av(sel)}<b>${E(sel)}</b> <small>${PR[c.profession]||''} · ${RC[c.race]||E(c.race||'')} · ${GN[c.gender]||''} · Stufe ${c.level||'?'} · ${Math.round((c.age||0)/3600)} h Spielzeit</small><br><small>${gb(c.created||S.chars[sel].cr)}</small><br><small>${(o=>[o.tn,o.gn,'Tode: '+(c.deaths??o.dt??'–'),(c.last_modified||o.lm)?'zuletzt gespielt '+new Date(c.last_modified||o.lm).toLocaleString('de-DE'):''].filter(Boolean).map(E).join(' · '))(S.chars[sel])}</small>${d.er.length?`<br><small>Nicht geladen: ${E(d.er.join(', '))}</small>`:''}</div>
+return h+personal+`<div class=card>${av(sel)}<b>${E(sel)}</b> <small>${PR[c.profession]||''} · ${RC[c.race]||E(c.race||'')} · ${GN[c.gender]||''} · Stufe ${c.level||'?'} · ${Number.isFinite(c.age)?Math.round(c.age/3600)+' h':'–'} Spielzeit</small><br><small>${gb(c.created||S.chars[sel].cr)}</small><br><small>${(o=>[o.tn,o.gn,'Tode: '+(c.deaths??o.dt??'–'),(c.last_modified||o.lm)?'zuletzt gespielt '+new Date(c.last_modified||o.lm).toLocaleString('de-DE'):''].filter(Boolean).map(E).join(' · '))(S.chars[sel])}</small>${d.er.length?`<br><small>Nicht geladen: ${E(d.er.join(', '))}</small>`:''}</div>
 <div class=card><h3>Ausrüstung & Aussehen</h3>${eq.length?`<select data-et>${op(eq,et,x=>x.name||'Vorlage '+x.tab)}</select>`:''}<div class=wrap><table>${Q?GR.map(([t,ss])=>`<tr><th colspan=3>${t}`+ss.map(z=>{const q=(Q.equipment||[]).find(x=>x.slot==z);return q?rw(q):''}).join('')).join(''):'<tr><td>Keine Ausrüstungsdaten.'}</table></div></div>
 <div class=card><h3>Build</h3><p>${chk(sel)} <button data-take>In Handbuch übernehmen</button></p>${bt.length?`<select data-bi>${op(bt,bi,x=>(x.build&&x.build.name)||'Vorlage '+x.tab)}</select>`:''}${W?(b.specializations||[]).map(x=>x?`<p style="margin:6px 0"><b>${nm('specializations',x.id)}</b>: ${(x.traits||[]).map(t=>nm('traits',t)).join(' · ')}</p>`:'').join('')+`<p>`+[['Heilung',k.heal],['Hilfe 1',(k.utilities||[])[0]],['Hilfe 2',(k.utilities||[])[1]],['Hilfe 3',(k.utilities||[])[2]],['Elite',k.elite]].map(([l,i])=>`<small>${l}:</small> ${ic((L.skills||{})[i])}${nm('skills',i)}`).join(' &nbsp; ')+`</p>`:'<small>Keine Buildvorlagen.</small>'}</div>`},
 wv(){const w=S.wv,f=Object.keys(S.wve||{}).filter(k=>!(w||{})[k]);return `<p class=mu>Astraler Ruhm aktuell: <b>${S.acc.aa??'–'}</b> · <button data-resync>Jetzt aktualisieren</button></p>`+f.map(k=>`<div class=card><small style="color:var(--ac)">⚠ ${{daily:'Täglich',weekly:'Wöchentlich',special:'Spezial'}[k]}: Abruf fehlgeschlagen (${E(S.wve[k])})</small></div>`).join('')+(w?wvs(w)+'<div class=card><small><b>Legende</b><br>✓ erledigt, Belohnung abgeholt · ● erledigt, Belohnung noch nicht abgeholt · ○ noch offen<br>(3/5) = Fortschritt des Ziels · +10 = Astraler Ruhm für dieses Ziel · Meta 4/10 = Fortschritt zur Zusatzbelohnung der Kategorie</small></div>':'<div class=card>Noch keine Daten – bitte in der Übersicht auf „Jetzt aktualisieren“ klicken.</div>')+sp('Astraler Ruhm (Verlauf)','a',x=>x)},
@@ -128,9 +131,9 @@ function auto(){const n=names(),k={};n.forEach(c=>k[c]=0);let z=0;[...S.maps].so
 async function sync(){if(syncing)return;syncing=true;updateStatus();try{await syncImpl()}catch(e){S.syncInfo={at:Date.now(),errors:1};try{save()}catch{}alert('Synchronisierung konnte nicht abgeschlossen werden.')}finally{syncing=false;r()}}
 async function syncImpl(){const msg=m=>[$('#st'),$('#gs')].forEach(x=>x&&(x.textContent=m)),er=[],old={...S.acc},t=f=>f().catch(e=>er.push(e.message));msg('Synchronisiere …');let dap=0,dok=0,aok=0;
 await Promise.all([
-t(async()=>{const cs=await g('/v2/characters?ids=all');cs.forEach(c=>{let o=S.chars[c.name];if(!o){o=S.chars[c.name]={done:[],mounts:'',unl:'',build:''};lg('Charakter neu: '+c.name)}o.prof=c.profession;o.lvl=c.level;o.cr=c.created;o.dt=c.deaths;o.lm=c.last_modified;o.ti=c.title;o.gu=c.guild});
-await Promise.all(cs.map(c=>{const e=encodeURIComponent(c.name),o=S.chars[c.name],u=p=>`/v2/characters/${e}/${p}`;return Promise.all([
-t(async()=>{const q=await g(u('equipmenttabs?tabs=all')),a=q.find(x=>x.is_active)||q[0];o.eq=q.map(x=>x.name||'Vorlage '+x.tab);o.wid=((a&&a.equipment)||[]).filter(z=>/^Weapon[AB]\d/.test(z.slot)).map(z=>z.id)}),
+t(async()=>{const cs=await g('/v2/characters?ids=all');cs.forEach(c=>{if(!safeName(c.name)||c.name.includes('|'))return;let o=S.chars[c.name];if(!o){o=S.chars[c.name]={done:[],mounts:'',unl:'',build:''};lg('Charakter neu: '+c.name)}o.prof=c.profession;o.lvl=c.level;if(Number.isSafeInteger(c.age)&&c.age>=0)o.age=c.age;o.cr=c.created;o.dt=c.deaths;o.lm=c.last_modified;o.ti=c.title;o.gu=c.guild});
+await Promise.all(cs.filter(c=>safeName(c.name)&&!c.name.includes('|')).map(c=>{const e=encodeURIComponent(c.name),o=S.chars[c.name],u=p=>`/v2/characters/${e}/${p}`;return Promise.all([
+t(async()=>{const q=await g(u('equipmenttabs?tabs=all')),a=q.find(x=>x.is_active)||q[0];o.eq=q.map(x=>x.name||'Vorlage '+x.tab);o.equipmentCheck=equipmentSummary(a);o.wid=((a&&a.equipment)||[]).filter(z=>/^Weapon[AB]\d/.test(z.slot)).map(z=>z.id)}),
 t(async()=>{const bt=await g(u('buildtabs?tabs=all')),a=bt.find(x=>x.is_active)||bt[0];o.bt=bt.map(x=>x.build.name||'Vorlage '+x.tab);o.es=((a&&a.build.specializations)||[])[2]?.id||null}),
 t(async()=>{const v=await g(u('inventory'));let n=0,f=0;(v.bags||[]).forEach(z=>{if(z){n+=z.size;f+=(z.inventory||[]).filter(x=>!x).length}});o.fr=f;o.sl=n}),
 t(async()=>{o.cf=(await g(u('crafting'))).crafting})])}))}),
@@ -146,7 +149,7 @@ t(async()=>{await rs('titles',names().map(n=>S.chars[n].ti));const G={};await Pr
 t(async()=>{const[a,d]=await Promise.all([g('/v2/account/masteries'),g('/v2/masteries?ids=all',0)]);S.msd=masteryRows(a,d);S.ms=S.msd.filter(m=>m.h<m.t).map(m=>`${m.n} ${m.h}/${m.t}`)}),
 t(async()=>{const[wb,wa,mc,ma]=await Promise.all([g('/v2/account/worldbosses'),g('/v2/worldbosses',0),g('/v2/account/mapchests'),g('/v2/mapchests',0)]);S.day={wb,wn:wa.length,mc,mn:ma.length}}),
 t(async()=>{S.wv=S.wv||{};S.wvt=S.wvt||{};S.wve={};await Promise.all(['daily','weekly','special'].map(async k=>{try{S.wv[k]=await g('/v2/account/wizardsvault/'+k);S.wvt[k]=Date.now();delete S.wve[k]}catch(x){S.wve[k]=x.message}}))})]);
-await t(async()=>{const pr=await g('/v2/professions?ids=all',0),ids=[...new Set(names().map(n=>S.chars[n].es).filter(Boolean))],sp=ids.length?await g('/v2/specializations?ids='+ids.join(','),0):[];names().forEach(n=>{const o=S.chars[n],e=sp.find(x=>x.id==o.es),q=pr.find(x=>x.id==o.prof);o.av=(e&&e.elite&&e.profession_icon)||(q&&q.icon)||''})});
+await t(async()=>{const pr=await g('/v2/professions?ids=all',0),ids=[...new Set(names().map(n=>S.chars[n].es).filter(Boolean))],sp=ids.length?await g('/v2/specializations?ids='+ids.join(','),0):[];names().forEach(n=>{const o=S.chars[n],e=sp.find(x=>x.id==o.es),q=pr.find(x=>x.id==o.prof);o.eliteName=e&&e.elite?e.name||'':'';o.av=(e&&e.elite&&e.profession_icon)||(q&&q.icon)||''})});
 if(aok&&dok){const raw=S.acc.apb+dap,nv=raw+(S.acc.off||0);S.acc.raw=raw;if(S.acc.ap!=null&&nv<S.acc.ap)lg(`Erfolgspunkte: Abruf ergab ${nv} (< ${S.acc.ap}) – alter Wert bleibt`);else S.acc.ap=nv}else lg('Erfolgspunkte nicht aktualisiert: Abruf unvollständig – alter Wert bleibt');S.acc.t=Date.now();S.syncInfo={at:S.acc.t,errors:er.length+Object.keys(S.wve||{}).length+(!aok||!dok?1:0)};{const h=S.hist=S.hist||[],z=h[h.length-1];if(!z||Date.now()-z.t>6e5){h.push({t:Date.now(),g:S.acc.gold,a:S.acc.aa,p:S.acc.ap});if(h.length>300)h.shift()}}
 if(old.aa!=null&&old.aa!==S.acc.aa)lg(`Astraler Ruhm: ${old.aa} → ${S.acc.aa}`);
 if(old.ap!=null&&old.ap!==S.acc.ap)lg(`Erfolgspunkte: ${old.ap} → ${S.acc.ap}`);
@@ -154,9 +157,13 @@ if(old.gold!=null&&old.gold!==S.acc.gold)lg(`Gold: ${Math.floor(old.gold/1e4)} g
 lg('Synchronisierung'+(er.length?' mit Fehlern: '+er.join('; '):' erfolgreich'));r();
 msg(er.length?'Teilweise fehlgeschlagen: '+er.join('; ')+' (403 = Recht fehlt am Key, 401 = Key ungültig)':'Synchronisiert: '+new Date().toLocaleTimeString('de-DE'))}
 document.addEventListener('click',e=>{const d=(e.target.closest?.('button')||e.target).dataset;
-if(d.searchTab){tab=d.searchTab;if(d.searchChar&&names().includes(d.searchChar))sel=d.searchChar;$('#hub-search').value='';renderSearch();r();$('#v').focus()}
+if(d.searchTab){tab=d.searchTab;if(d.searchChar&&names().includes(d.searchChar)){sel=d.searchChar;profileOpen=true}$('#hub-search').value='';renderSearch();r();$('#v').focus()}
 else if(d.tab&&T.some(([k])=>k===d.tab)){tab=d.tab;r()}
-else if(d.profile){tab='chr';sel=d.profile;r()}
+else if(d.profile&&names().includes(d.profile)){tab='chr';sel=d.profile;profileOpen=true;r()}
+else if(d.cmFavorite&&names().includes(d.cmFavorite)){const c=S.chars[d.cmFavorite];c.planner=c.planner||{};c.planner.favorite=!c.planner.favorite;save();r()}
+else if('cmReset' in d){cmFilters={};r()}
+else if('cmClear' in d){cmCompare=[];r()}
+else if('cmClose' in d){profileOpen=false;r()}
 else if(d.go){tab='rot';sel=d.go;r()}
 else if('auto' in d)auto();
 else if('resync' in d){if(S.key)sync();else{tab='set';r()}}
@@ -175,7 +182,10 @@ else if('sync' in d){if(syncing)return;S.key=$('#k').value.trim();storage.setKey
 else if('forgetkey' in d){if(syncing)return;S.key='';storage.setKey('');save();r()}
 else if('exp' in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(backupData(S),null,1)],{type:'application/json'}));a.download='gw2-handbuch-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset,v=t.type=='checkbox'?t.checked:t.value;
-if('sel' in d){sel=v;r()}
+if(d.cmFilter){const k=d.cmFilter;if(['query','prof','elite','role','sort','favorites'].includes(k)){cmFilters[k]=v;if(k==='prof')cmFilters.elite='';r()}}
+else if(d.cmCompare&&names().includes(d.cmCompare)){cmCompare=cmCompare.filter(n=>n!==d.cmCompare);if(v&&cmCompare.length<3)cmCompare.push(d.cmCompare);r()}
+else if(d.cmPerson&&names().includes(d.cmPerson)){const c=S.chars[d.cmPerson];c.planner=c.planner||{};try{c.planner[d.cmField]=plannerValue(d.cmField,v);save();if(d.cmField!=='notes')r()}catch(e){alert('Speichern fehlgeschlagen: '+e.message)}}
+else if('sel' in d){sel=v;r()}
 else if(d.cr!=null){document.querySelectorAll('[data-g="'+d.cr+'"]').forEach(x=>{x.checked=v;cand[x.dataset.cm].on=v})}
 else if(d.cm!=null){cand[d.cm].on=v}
 else if('pic' in d){if(t.files[0])pic(t.files[0])}
@@ -189,7 +199,7 @@ else if(d.x){const[c,id]=d.x.split('|');tg(c,id,v)}
 else if(d.c){const o=S.chars[d.c];o[d.f]=d.f=='wc'?(v===''?null:Math.min(100,Math.max(0,+v))):v;lg(`${d.c}: ${d.f=='build'?'Build → '+(bd(v)||{name:'–'}).name:d.f=='wc'?'Weltabschluss '+(o.wc==null?'wird berechnet':o.wc+' %'):d.f=='mounts'?'Reittiernotiz geändert':'Freischaltungsnotiz geändert'}`);if(d.f!='mounts'&&d.f!='unl')r()}
 else if(d.m!=null){const m=S.maps[d.m];m[d.f]=d.f=='p'?+v:v;lg(`Karte ${m.n}: ${d.f=='p'?'Priorität '+'★'.repeat(+v):'Zuteilung '+(v||'–')}`);r()}
 else if(d.b!=null){S.builds[d.b][d.f]=v;lg(`Build „${S.builds[d.b].name}“: ${d.f} geändert`)}
-else if('imp' in d&&t.files[0]){const f=t.files[0];t.value='';if(syncing){alert('Bitte laufende Synchronisierung abschließen.');return}if(f.size>8*1024*1024){alert('Datei zu groß.');return}f.text().then(x=>{const next=parseBackup(x);if(syncing||!confirm('Lokale Daten durch die geprüfte Sicherung ersetzen? Bitte vorher exportieren.'))return;next.key=S.key;const previous=S;S=next;try{lg('Sicherung importiert')}catch(e){S=previous;throw Error('Speichern fehlgeschlagen.')}sel=null;tab='ov';Object.keys(D).forEach(k=>delete D[k]);r()}).catch(e=>alert('Import nicht abgeschlossen: '+e.message))}});
+else if('imp' in d&&t.files[0]){const f=t.files[0];t.value='';if(syncing){alert('Bitte laufende Synchronisierung abschließen.');return}if(f.size>8*1024*1024){alert('Datei zu groß.');return}f.text().then(x=>{const next=parseBackup(x);if(syncing||!confirm('Lokale Daten durch die geprüfte Sicherung ersetzen? Bitte vorher exportieren.'))return;next.key=S.key;const previous=S;S=next;try{lg('Sicherung importiert')}catch(e){S=previous;throw Error('Speichern fehlgeschlagen.')}sel=null;tab='ov';profileOpen=false;cmFilters={};cmCompare=[];Object.keys(D).forEach(k=>delete D[k]);r()}).catch(e=>alert('Import nicht abgeschlossen: '+e.message))}});
 $('#hub-search').addEventListener('input',renderSearch);
 $('#hub-search').addEventListener('keydown',e=>{if(e.key==='Escape'){$('#hub-search').value='';renderSearch()}else if(e.key==='Enter'){const first=$('#search-results button');if(first){e.preventDefault();first.click()}}});
 document.addEventListener('click',e=>{if(!e.target.closest?.('.search-wrap')){$('#hub-search').value='';renderSearch()}});
