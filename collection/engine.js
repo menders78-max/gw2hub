@@ -92,3 +92,15 @@ export function statsFor(catalog,account,category){
   const kind=category==='dyes'?'dyes':'skins',rows=rowsFor(catalog,account,{kind,category});
   return {total:rows.length,owned:account?.[kind]?rows.filter(x=>x.status==='owned').length:null,incomplete:!catalog||catalog.missing>0};
 }
+
+export async function cachedCatalog(request,kind,progress=()=>{},storage=null,{force=false,now=Date.now()}={}){
+ if(!TYPES.includes(kind))throw Error('Ungültiger Katalog.');
+ const key='nightcrow.public.catalog.v1.'+kind;
+ if(!force&&storage)try{
+  const c=JSON.parse(storage.getItem(key)||'null');
+  if(c&&Number.isFinite(c.at)&&now>=c.at&&now-c.at<86400000&&c.missing===0&&Array.isArray(c.items)&&c.items.length===c.total&&c.items.every(x=>x.kind===kind&&id(x.id)&&text(x.name,500))){progress(c.total,c.total);return c}
+ }catch{}
+ const c=await loadCatalog(request,kind,progress);
+ if(c.missing===0&&storage)try{storage.setItem(key,JSON.stringify(c))}catch{}
+ return c;
+}

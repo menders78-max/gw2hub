@@ -1,6 +1,6 @@
 import {MODES,LABELS,modesForGroup} from './qol.js';
 import {createApi} from '../assets/api.js';
-import {loadState,loadCatalog} from './engine.js';
+import {loadState,cachedCatalog} from './engine.js';
 import {normalizeImport,suggest,entryStatus,groupStats,storeKey,exactProposals,applyProposals} from './sets.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -49,7 +49,7 @@ function update(id,fn){
 }
 $('search').oninput=renderGroups;$('group').onchange=()=>{groupId=$('group').value;page=0;render()};
 $('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
-$('load').onclick=async()=>{const g=group();if(!g||g.kind==='manual'||busy)return;const k=g.kind;busy=true;render();try{const result=await loadCatalog(createApi({getKey:()=>''}),k,(n,t)=>{$('catalog-status').textContent='Katalog: '+n+'/'+t});if(!catalogs[k]||!result.missing||catalogs[k].missing)catalogs[k]=result;$('catalog-status').textContent=result.items.length+' Katalogeinträge, '+result.missing+' fehlen. Vorschläge müssen bestätigt werden.'}catch{$('catalog-status').textContent='Katalogabruf fehlgeschlagen.'}finally{busy=false;render()}};
+$('load').onclick=async()=>{const g=group();if(!g||g.kind==='manual'||busy)return;const k=g.kind;busy=true;render();try{const result=await cachedCatalog(createApi({getKey:()=>''}),k,(n,t)=>{$('catalog-status').textContent='Katalog: '+n+'/'+t},sessionStorage,{force:!!catalogs[k]});if(!catalogs[k]||!result.missing||catalogs[k].missing)catalogs[k]=result;$('catalog-status').textContent=result.items.length+' Katalogeinträge, '+result.missing+' fehlen. Vorschläge müssen bestätigt werden.'}catch{$('catalog-status').textContent='Katalogabruf fehlgeschlagen.'}finally{busy=false;render()}};
 $('entries').addEventListener('change',ev=>{const el=ev.target,card=el.closest('[data-entry]');if(!card||!el.hasAttribute('data-manual'))return;update(card.dataset.entry,e=>{e.manual=el.value})});
 $('entries').addEventListener('click',ev=>{
  const btn=ev.target.closest('button'),card=btn?.closest('[data-entry]');if(!card)return;
