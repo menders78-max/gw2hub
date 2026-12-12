@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const context=vm.createContext({});
+vm.runInContext(script.split('/* BEGIN UNLOCK HELPERS */')[1].split('/* END UNLOCK HELPERS */')[0]+';globalThis.rows=masteryRows;globalThis.mount=mountName;globalThis.regions=RG;',context);
+const track={id:1,name:'Gleiten',region:'Maguuma',levels:[{name:'Grundlagen des Gleitschirms',point_cost:1},{name:'Aufwind-Verwendung',point_cost:2}]};
+test('Individual localized level names and points retained',()=>{const r=context.rows([{id:1,level:0}],[track])[0];assert.equal(r.h,1);assert.equal(r.levels[r.h].n,'Aufwind-Verwendung');assert.equal(r.levels[r.h].p,2)});
+test('Unstarted and completed tracks use correct index',()=>{assert.equal(context.rows([],[track])[0].h,0);assert.equal(context.rows([{id:1,level:1}],[track])[0].h,2)});
+test('Canonical mount labels and fallback',()=>{assert.equal(context.mount({id:'skimmer',name:'Skimmer'}),'Schweberochen');assert.equal(context.mount({id:'siege_turtle',name:'Turtle'}),'Belagerungs-Schildkröte');assert.equal(context.mount({id:'future',name:'API-Name'}),'API-Name')});
+test('Region labels',()=>{assert.equal(context.regions.Tyria,'Zentraltyria');assert.equal(context.regions.Maguuma,'Herz von Maguuma');assert.equal(context.regions.Jade,'End of Dragons')});
